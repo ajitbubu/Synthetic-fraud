@@ -3,6 +3,8 @@
 AI-powered synthetic fraud detection demo with a Flask API and a React UI. 
 It ships with scripts that generate synthetic training data and train an ensemble model.
 
+![Syntegrity Frontend](docs/FrontEnd.png)
+
 ## Quickstart
 
 ```bash
