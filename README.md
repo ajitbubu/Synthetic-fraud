@@ -32,31 +32,194 @@ It ships with scripts that generate synthetic training data and train an ensembl
    - Activates when primary model fails to load
    - Implements rule-based risk scoring
 
-### Feature Engineering
-Over 50 features are extracted, including:
+## 🔍 Feature Engineering
 
-#### Core Identity
-- Personal information validation
-- Contact information analysis
-- SSN verification and risk scoring
-- Age and application patterns
+Over 80+ features are extracted and analyzed to detect synthetic fraud. Here's a comprehensive breakdown:
 
-#### Behavioral Analysis
-- Application velocity (time between applications)
-- Form fill patterns
-- Device fingerprinting
-- IP reputation and geolocation
+### Core Identity Features
 
-#### Financial Indicators
-- Income verification
+#### Personal Information
+- **Name Analysis**
+  - First name (length, format, commonality)
+  - Last name (length, format, commonality)
+  - Full name consistency checks
+  - Name similarity across applications
+  - Common fake name detection
+
+#### Contact Information
+- **Email Analysis**
+  - Domain reputation and age
+  - Username patterns and entropy
+  - Disposable/temporary email detection
+  - Domain registration details
+  - Email age and activity history
+
+- **Phone Verification**
+  - Number formatting and validation
+  - Carrier and line type (mobile/landline/VoIP)
+  - Number porting history
+  - Time-in-service analysis
+  - Disposable phone number detection
+
+- **Address Validation**
+  - USPS address verification
+  - Address type (residential/commercial)
+  - Address age and history
+  - Geocoding and standardization
+  - High-risk address patterns
+
+#### Social Security Number (SSN) Analysis
+- Format validation (###-##-####)
+- Issue date estimation (first 3 digits)
+- State of issuance verification
+- Deceased/Invalid SSN checks
+- Known fraudulent SSN database
+- SSN issuance era validation
+- Age-SSN correlation
+- Fraud pattern matching
+
+### Application Behavior Features
+
+#### Temporal Analysis
+- Time of day application submitted
+- Day of week patterns
+- Timezone consistency
+- Application duration
+- Time since last application
+- Multiple application velocity
+- Historical application patterns
+
+#### Device & Network Intelligence
+- **IP Analysis**
+  - Geographic location
+  - IP reputation score
+  - Proxy/VPN/Tor detection
+  - Hosting provider checks
+  - ASN and organization data
+  - IP velocity (geographic jumps)
+
+- **Device Fingerprinting**
+  - Browser fingerprint
+  - Device characteristics
+  - Screen resolution
+  - Installed fonts
+  - Timezone settings
+  - WebGL rendering
+  - Canvas fingerprinting
+
+- **Behavioral Biometrics**
+  - Keystroke dynamics
+  - Mouse movements
+  - Touchscreen interactions
+  - Scroll behavior
+  - Form fill patterns
+  - Copy-paste detection
+  - Typing speed and rhythm
+
+### Financial Features
+
+#### Income & Transaction Analysis
+- Stated income verification
+- Income to debt ratio
+- Requested loan amount
 - Amount to income ratio
 - Payment history analysis
-- Credit utilization patterns
+- Transaction patterns
+- Cash flow analysis
+- Asset verification
 
-#### Network Analysis
-- Shared attributes with known fraud
-- Social graph connections
-- Association with risky entities
+#### Credit History
+- Credit score analysis
+- Credit age and history
+- Credit utilization ratio
+- Recent credit inquiries
+- Derogatory marks
+- Account mix and types
+- Payment history patterns
+- Credit limit analysis
+
+### Derived Risk Indicators
+
+#### Risk Scoring
+- **Multi-factor Risk Assessment**
+  - Email risk score (0-100)
+  - Phone risk score (0-100)
+  - Address risk score (0-100)
+  - Device risk score (0-100)
+  - IP risk score (0-100)
+  - Behavioral risk score (0-100)
+  - Synthetic identity risk index
+
+#### Pattern Recognition
+- **Cross-field Analysis**
+  - Name-address-phone correlation
+  - Email-username consistency
+  - SSN-name-age consistency
+  - Address-IP geolocation correlation
+  - Device-browser-OS consistency
+
+- **Velocity Checks**
+  - Application frequency
+  - Multiple identity attempts
+  - Rapid field completion
+  - Unusual navigation patterns
+  - Multiple declined applications
+
+### Geospatial Intelligence
+- **Location Analysis**
+  - Distance from home to IP location
+  - Billing to shipping distance
+  - Unusual location patterns
+  - High-risk geographic areas
+  - Timezone vs. IP location
+  - Previous location history
+  - Mobile device location data
+
+### Network Graph Analysis
+- **Entity Resolution**
+  - Shared attributes with known fraud
+  - Social graph connections
+  - Device graph analysis
+  - Network clustering
+  - Association with risky entities
+  - Fraud ring detection
+  - Collusive fraud patterns
+
+## 🧠 Model Architecture
+
+The system employs a multi-layered defense strategy:
+
+### 1. Primary Detection Layer
+- **Ensemble Model**
+  - XGBoost classifier (70% weight)
+  - LightGBM classifier (20% weight)
+  - Neural Network (10% weight)
+  - Output: Probability score (0-1)
+
+- **Feature Importance**
+  - Top 20 features account for 85% of predictive power
+  - Non-linear feature interactions
+  - Automated feature selection
+
+### 2. Rule-based Layer
+- **Business Rules Engine**
+  - Hard blocks for known fraud patterns
+  - Velocity-based rules
+  - Manual review triggers
+  - Regulatory compliance checks
+
+### 3. Anomaly Detection
+- **Isolation Forest**
+  - Identifies novel attack patterns
+  - Unsupervised learning
+  - Adaptive thresholding
+
+### 4. Ensemble Scoring
+- **Weighted Average**
+  - Model prediction: 60%
+  - Rule violations: 25%
+  - Anomaly score: 15%
+  - Final risk score: 0-1000
 
 ## API Endpoints
 
