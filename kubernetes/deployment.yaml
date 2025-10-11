@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fraud-detection-backend
+  labels:
+    app: fraud-detection
+    tier: backend
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: fraud-detection
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: fraud-detection
+        tier: backend
+    spec:
+      containers:
+      - name: backend
+        image: your-registry/fraud-detection-backend:latest
+        ports:
+        - containerPort: 5000
+        env:
+        - name: FLASK_ENV
+          value: "production"
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "500m"
+          limits:
+            memory: "1Gi"
+            cpu: "1000m"
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 5000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fraud-detection-backend
+spec:
+  selector:
+    app: fraud-detection
+    tier: backend
+  ports:
+  - protocol: TCP
+    port: 5000
+    targetPort: 5000
+  type: LoadBalancer

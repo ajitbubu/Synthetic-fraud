@@ -1,0 +1,29 @@
+version: "3.9"
+services:
+  backend:
+    build: ./backend
+    container_name: fraud-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-dev-secret}
+      - CORS_ORIGINS=http://localhost:3000
+    volumes:
+      - ./models:/app/models
+    networks:
+      - fraudnet
+
+  frontend:
+    build: ./frontend
+    container_name: fraud-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - fraudnet
+
+networks:
+  fraudnet:
+    driver: bridge
