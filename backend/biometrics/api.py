@@ -6,8 +6,10 @@ import hashlib
 import os
 from ..biometrics.behavioral import BehavioralBiometrics
 from ..biometrics.device_fingerprint import DeviceFingerprinter, generate_device_id
+from .models import FraudDetectionModel
 
 bp = Blueprint('biometrics', __name__, url_prefix='/api/biometrics')
+fraud_model = FraudDetectionModel()
 
 # In-memory storage (replace with a database in production)
 behavioral_profiles = {}
@@ -26,6 +28,7 @@ def track_behavior():
         session_id = data.get('sessionId')
         device_id = data.get('deviceId')
         user_id = data.get('userId')
+        device_data = data.get('deviceData', {})
         
         if not all([session_id, device_id]):
             return jsonify({'error': 'Missing required fields'}), 400
@@ -52,7 +55,7 @@ def track_behavior():
             behavioral_profiles[session_id]['last_activity'] = timestamp
             behavioral_profiles[session_id]['events'].append(event)
             
-            # Simple anomaly detection (expand this in production)
+            # Simple anomaly detection
             if event_type == 'click' and event.get('target', {}).get('isContentEditable'):
                 behavioral_profiles[session_id]['anomalies'].append({
                     'type': 'suspicious_click',
@@ -63,7 +66,33 @@ def track_behavior():
                     1.0, behavioral_profiles[session_id]['risk_score'] + 0.1
                 )
         
-        return jsonify({'status': 'success', 'session_id': session_id})
+        # Check for fraud using ML model
+        try:
+            prediction, confidence = fraud_model.predict(
+                behavioral_profiles[session_id],
+                device_data
+            )
+            
+            behavioral_profiles[session_id]['fraud_prediction'] = bool(prediction)
+            behavioral_profiles[session_id]['fraud_confidence'] = confidence
+            
+            # Update risk score based on ML prediction
+            if prediction:
+                behavioral_profiles[session_id]['risk_score'] = max(
+                    behavioral_profiles[session_id]['risk_score'],
+                    confidence
+                )
+                
+        except Exception as e:
+            current_app.logger.error(f"Error in fraud prediction: {str(e)}")
+        
+        return jsonify({
+            'status': 'success', 
+            'session_id': session_id,
+            'risk_score': behavioral_profiles[session_id]['risk_score'],
+            'fraud_predicted': behavioral_profiles[session_id].get('fraud_prediction', False),
+            'fraud_confidence': behavioral_profiles[session_id].get('fraud_confidence', 0.0)
+        })
     
     except Exception as e:
         current_app.logger.error(f"Error processing behavioral data: {str(e)}")

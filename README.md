@@ -1,58 +1,271 @@
-# Synthetic Fraud Detection
+# Syntegrity: Advanced Fraud Detection System
 
-AI-powered synthetic fraud detection demo with a Flask API and a React UI. 
-It ships with scripts that generate synthetic training data and train an ensemble model.
+Syntegrity is a comprehensive fraud detection system that combines behavioral biometrics, device fingerprinting, and machine learning to identify and prevent various types of online fraud in real-time.
 
-![Syntegrity Frontend](docs/FrontEnd.png)
+![Syntegrity Architecture](docs/architecture.png)
 
-## Features
+## 🚀 Features
 
-- **Real-time Field Validation**: Instant feedback on input fields with 500ms debounce
-- **Identity Verification**: Cross-references SSN, name, email, and phone
-- **Machine Learning Models**: 
-  - Primary ensemble model loaded from `model.joblib`
-  - Fallback Random Forest classifier with rule-based risk assessment
-- **Test Data Generation**: Sample identities for testing and demonstration
-- **Fraud Detection Types**:
-  - Synthetic Identity Fraud
-  - Frankenstein Fraud
-  - Application Fraud
-  - Velocity-based Fraud
+### Behavioral Biometrics
+- **Mouse Dynamics Analysis**
+  - Movement patterns and velocities
+  - Click patterns and timing
+  - Scroll behavior analysis
+  - Interaction timing sequences
 
-## ML Models & Detection
+### Device Fingerprinting
+- **Hardware & Software Profiling**
+  - Browser and OS fingerprinting
+  - Canvas and WebGL fingerprinting
+  - Screen resolution and color depth
+  - Installed fonts and plugins
+
+### Machine Learning Models
+- **Fraud Detection Models**
+  - XGBoost for real-time predictions
+  - Isolation Forest for anomaly detection
+  - Random Forest as fallback model
+  - Ensemble learning for improved accuracy
+
+### Risk Assessment
+- **Multi-factor Risk Scoring**
+  - Behavioral anomaly detection
+  - Device reputation scoring
+  - Session risk analysis
+  - Real-time threat assessment
+
+## 🛠️ Installation
+
+### Prerequisites
+- Python 3.9+
+- Node.js 16+
+- PostgreSQL 13+
+- Redis 6+
+
+### Backend Setup
+
+1. Create and activate virtual environment:
+```bash
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+```
+
+2. Install Python dependencies:
+```bash
+pip install -r requirements.txt
+```
+
+3. Set up environment variables:
+```bash
+cp backend/.env.example backend/.env
+# Edit the .env file with your configuration
+```
+
+### Frontend Setup
+
+1. Install Node.js dependencies:
+```bash
+cd frontend
+npm install
+```
+
+2. Set up environment variables:
+```bash
+cp .env.example .env
+# Edit the .env file with your API endpoints
+```
+
+## 🚀 Quick Start
+
+1. Generate training data:
+```bash
+python backend/generate_training_data.py
+```
+
+2. Train the fraud detection model:
+```bash
+python backend/train_fraud_model.py
+```
+
+3. Start the backend server:
+```bash
+cd backend
+flask run --port 5000
+```
+
+4. Start the frontend development server:
+```bash
+cd frontend
+npm start
+```
+
+The application will be available at `http://localhost:3000`
+
+## 🏗️ Project Structure
+
+```
+Syntegrity/
+├── backend/                 # Backend API and services
+│   ├── biometrics/          # Behavioral biometrics processing
+│   ├── models/              # ML model definitions
+│   ├── app.py               # Main Flask application
+│   ├── train_fraud_model.py # Model training script
+│   └── requirements.txt     # Python dependencies
+│
+├── frontend/                # React frontend
+│   ├── public/              # Static files
+│   └── src/                 # React components and logic
+│
+├── data/                    # Training data and models
+│   ├── behavioral/          # Behavioral data samples
+│   └── models/              # Trained model files
+│
+└── docs/                    # Documentation
+```
+
+## 🤖 Machine Learning Pipeline
 
 ### Model Architecture
-1. **Primary Model**
-   - Loaded from `models/model.joblib`
-   - Ensemble of multiple classifiers
-   - Handles 50+ features for fraud prediction
 
-2. **Fallback Model**
-   - Random Forest-based classifier
-   - Activates when primary model fails to load
-   - Implements rule-based risk scoring
+#### 1. Model Types
+- **XGBoost (Default)**
+  - Gradient Boosting algorithm
+  - Optimized for imbalanced datasets
+  - Handles non-linear relationships effectively
 
-## 🔍 Feature Engineering
+- **Isolation Forest**
+  - Anomaly detection focused
+  - Identifies unusual patterns
+  - Effective for detecting novel fraud patterns
 
-Over 80+ features are extracted and analyzed to detect synthetic fraud. Here's a comprehensive breakdown:
+- **Random Forest (Fallback)**
+  - Ensemble of decision trees
+  - Handles mixed data types well
+  - Robust against overfitting
 
-### Core Identity Features
+#### 2. Key Parameters
+```python
+# XGBoost
+n_estimators=100
+max_depth=5
+learning_rate=0.1
+subsample=0.8
+colsample_bytree=0.8
 
-#### Personal Information
-- **Name Analysis**
-  - First name (length, format, commonality)
-  - Last name (length, format, commonality)
-  - Full name consistency checks
-  - Name similarity across applications
-  - Common fake name detection
+# Isolation Forest
+n_estimators=100
+contamination=0.1
 
-#### Contact Information
-- **Email Analysis**
-  - Domain reputation and age
-  - Username patterns and entropy
-  - Disposable/temporary email detection
-  - Domain registration details
-  - Email age and activity history
+# Random Forest
+n_estimators=100
+max_depth=10
+class_weight='balanced'
+```
+
+### Data Collection
+- **Synthetic Data Generation**
+  - Realistic user behavior simulation
+  - Balanced class distribution
+  - Diverse attack scenarios
+
+- **Real-time Data**
+  - User interaction tracking
+  - Device fingerprinting
+  - Network characteristics
+
+### Feature Engineering
+
+#### Behavioral Features
+- **Temporal Patterns**
+  - Action timing analysis
+  - Session duration metrics
+  - Event sequence analysis
+
+- **Mouse Dynamics**
+  - Movement speed and acceleration
+  - Click patterns and timing
+  - Scroll behavior analysis
+
+- **Device Fingerprinting**
+  - Browser characteristics
+  - Screen properties
+  - Network configuration
+  - Installed plugins and fonts
+
+### Model Training Process
+
+1. **Data Preparation**
+   - Load and clean training data
+   - Handle missing values
+   - Encode categorical variables
+
+2. **Data Splitting**
+   - 80/20 train-test split
+   - Stratified sampling
+   - Temporal validation
+
+3. **Feature Scaling**
+   - StandardScaler for normalization
+   - Consistent scaling for inference
+
+4. **Class Imbalance Handling**
+   - SMOTE oversampling
+   - Class weights
+   - Stratified sampling
+
+5. **Training**
+   - Cross-validation
+   - Early stopping
+   - Hyperparameter tuning
+
+6. **Evaluation**
+   - Precision, Recall, F1-score
+   - ROC-AUC
+   - Confusion matrix
+   - Feature importance analysis
+
+### Model Persistence & Updates
+- Joblib serialization
+- Version control integration
+- Seamless model updates
+- A/B testing support
+
+## 🔒 Security Features
+
+- End-to-end encryption
+- Secure session management
+- Rate limiting and request validation
+- Anomaly detection and alerting
+- Audit logging
+
+## 📊 Monitoring & Analytics
+
+- Real-time dashboard
+- Fraud pattern visualization
+- Performance metrics
+- Alert management
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
+3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
+4. Push to the branch (`git push origin feature/AmazingFeature`)
+5. Open a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 📧 Contact
+
+For questions or support, please contact [Your Email]
+
+---
+
+<div align="center">
+  Made with ❤️ by Your Team
+</div>
 
 - **Phone Verification**
   - Number formatting and validation

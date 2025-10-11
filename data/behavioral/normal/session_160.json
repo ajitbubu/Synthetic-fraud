@@ -1,0 +1,430 @@
+{
+  "session_id": "normal_160",
+  "device_id": "device_3980",
+  "user_id": "user_125",
+  "start_time": "2025-10-11T20:56:33.615629",
+  "last_activity": "2025-10-11T21:26:33.615629",
+  "events": [
+    {
+      "type": "mousemove",
+      "x": 235,
+      "y": 770,
+      "timestamp": "2025-10-11T21:25:18.131701"
+    },
+    {
+      "type": "mousemove",
+      "x": 238,
+      "y": 789,
+      "timestamp": "2025-10-11T21:25:18.478387"
+    },
+    {
+      "type": "mousemove",
+      "x": 254,
+      "y": 797,
+      "timestamp": "2025-10-11T21:25:18.641164"
+    },
+    {
+      "type": "mousemove",
+      "x": 236,
+      "y": 811,
+      "timestamp": "2025-10-11T21:25:20.505226"
+    },
+    {
+      "type": "mousemove",
+      "x": 248,
+      "y": 822,
+      "timestamp": "2025-10-11T21:25:21.969568"
+    },
+    {
+      "type": "mousemove",
+      "x": 228,
+      "y": 804,
+      "timestamp": "2025-10-11T21:25:23.765226"
+    },
+    {
+      "type": "mousemove",
+      "x": 218,
+      "y": 793,
+      "timestamp": "2025-10-11T21:25:23.911147"
+    },
+    {
+      "type": "mousemove",
+      "x": 217,
+      "y": 778,
+      "timestamp": "2025-10-11T21:25:24.493445"
+    },
+    {
+      "type": "mousemove",
+      "x": 225,
+      "y": 777,
+      "timestamp": "2025-10-11T21:25:25.231832"
+    },
+    {
+      "type": "mousemove",
+      "x": 225,
+      "y": 774,
+      "timestamp": "2025-10-11T21:25:25.714827"
+    },
+    {
+      "type": "mousemove",
+      "x": 227,
+      "y": 772,
+      "timestamp": "2025-10-11T21:25:27.514379"
+    },
+    {
+      "type": "mousemove",
+      "x": 217,
+      "y": 752,
+      "timestamp": "2025-10-11T21:25:28.352375"
+    },
+    {
+      "type": "mousemove",
+      "x": 200,
+      "y": 736,
+      "timestamp": "2025-10-11T21:25:29.517912"
+    },
+    {
+      "type": "mousemove",
+      "x": 182,
+      "y": 739,
+      "timestamp": "2025-10-11T21:25:30.645532"
+    },
+    {
+      "type": "mousemove",
+      "x": 173,
+      "y": 720,
+      "timestamp": "2025-10-11T21:25:31.858741"
+    },
+    {
+      "type": "mousemove",
+      "x": 182,
+      "y": 703,
+      "timestamp": "2025-10-11T21:25:32.997537"
+    },
+    {
+      "type": "mousemove",
+      "x": 202,
+      "y": 695,
+      "timestamp": "2025-10-11T21:25:33.809662"
+    },
+    {
+      "type": "mousemove",
+      "x": 190,
+      "y": 681,
+      "timestamp": "2025-10-11T21:25:34.932043"
+    },
+    {
+      "type": "mousemove",
+      "x": 181,
+      "y": 678,
+      "timestamp": "2025-10-11T21:25:36.176736"
+    },
+    {
+      "type": "mousemove",
+      "x": 163,
+      "y": 677,
+      "timestamp": "2025-10-11T21:25:37.908040"
+    },
+    {
+      "type": "mousemove",
+      "x": 180,
+      "y": 676,
+      "timestamp": "2025-10-11T21:25:39.440322"
+    },
+    {
+      "type": "mousemove",
+      "x": 178,
+      "y": 683,
+      "timestamp": "2025-10-11T21:25:40.375992"
+    },
+    {
+      "type": "mousemove",
+      "x": 176,
+      "y": 666,
+      "timestamp": "2025-10-11T21:25:40.786747"
+    },
+    {
+      "type": "mousemove",
+      "x": 168,
+      "y": 669,
+      "timestamp": "2025-10-11T21:25:41.804822"
+    },
+    {
+      "type": "mousemove",
+      "x": 187,
+      "y": 661,
+      "timestamp": "2025-10-11T21:25:42.096949"
+    },
+    {
+      "type": "mousemove",
+      "x": 195,
+      "y": 653,
+      "timestamp": "2025-10-11T21:25:43.285507"
+    },
+    {
+      "type": "mousemove",
+      "x": 212,
+      "y": 670,
+      "timestamp": "2025-10-11T21:25:44.171028"
+    },
+    {
+      "type": "mousemove",
+      "x": 202,
+      "y": 669,
+      "timestamp": "2025-10-11T21:25:44.582064"
+    },
+    {
+      "type": "mousemove",
+      "x": 189,
+      "y": 657,
+      "timestamp": "2025-10-11T21:25:45.751139"
+    },
+    {
+      "type": "mousemove",
+      "x": 181,
+      "y": 655,
+      "timestamp": "2025-10-11T21:25:46.569780"
+    },
+    {
+      "type": "mousemove",
+      "x": 165,
+      "y": 636,
+      "timestamp": "2025-10-11T21:25:48.202482"
+    },
+    {
+      "type": "mousemove",
+      "x": 156,
+      "y": 634,
+      "timestamp": "2025-10-11T21:25:49.261032"
+    },
+    {
+      "type": "mousemove",
+      "x": 160,
+      "y": 617,
+      "timestamp": "2025-10-11T21:25:50.007168"
+    },
+    {
+      "type": "mousemove",
+      "x": 140,
+      "y": 612,
+      "timestamp": "2025-10-11T21:25:50.641071"
+    },
+    {
+      "type": "mousemove",
+      "x": 122,
+      "y": 601,
+      "timestamp": "2025-10-11T21:25:51.918989"
+    },
+    {
+      "type": "mousemove",
+      "x": 108,
+      "y": 593,
+      "timestamp": "2025-10-11T21:25:52.471510"
+    },
+    {
+      "type": "mousemove",
+      "x": 103,
+      "y": 587,
+      "timestamp": "2025-10-11T21:25:53.561997"
+    },
+    {
+      "type": "mousemove",
+      "x": 83,
+      "y": 568,
+      "timestamp": "2025-10-11T21:25:55.206364"
+    },
+    {
+      "type": "mousemove",
+      "x": 73,
+      "y": 570,
+      "timestamp": "2025-10-11T21:25:56.116514"
+    },
+    {
+      "type": "mousemove",
+      "x": 65,
+      "y": 582,
+      "timestamp": "2025-10-11T21:25:58.033141"
+    },
+    {
+      "type": "mousemove",
+      "x": 85,
+      "y": 575,
+      "timestamp": "2025-10-11T21:25:58.439440"
+    },
+    {
+      "type": "mousemove",
+      "x": 80,
+      "y": 595,
+      "timestamp": "2025-10-11T21:25:58.900417"
+    },
+    {
+      "type": "mousemove",
+      "x": 93,
+      "y": 580,
+      "timestamp": "2025-10-11T21:26:00.846201"
+    },
+    {
+      "type": "mousemove",
+      "x": 101,
+      "y": 585,
+      "timestamp": "2025-10-11T21:26:01.688200"
+    },
+    {
+      "type": "mousemove",
+      "x": 84,
+      "y": 604,
+      "timestamp": "2025-10-11T21:26:02.877408"
+    },
+    {
+      "type": "mousemove",
+      "x": 84,
+      "y": 624,
+      "timestamp": "2025-10-11T21:26:04.241200"
+    },
+    {
+      "type": "mousemove",
+      "x": 77,
+      "y": 632,
+      "timestamp": "2025-10-11T21:26:05.722734"
+    },
+    {
+      "type": "mousemove",
+      "x": 89,
+      "y": 635,
+      "timestamp": "2025-10-11T21:26:06.954685"
+    },
+    {
+      "type": "mousemove",
+      "x": 88,
+      "y": 619,
+      "timestamp": "2025-10-11T21:26:08.253431"
+    },
+    {
+      "type": "mousemove",
+      "x": 104,
+      "y": 613,
+      "timestamp": "2025-10-11T21:26:10.035830"
+    },
+    {
+      "type": "click",
+      "x": 1636,
+      "y": 280,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:11.594629"
+    },
+    {
+      "type": "click",
+      "x": 1252,
+      "y": 872,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:13.171119"
+    },
+    {
+      "type": "click",
+      "x": 1913,
+      "y": 621,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:15.130008"
+    },
+    {
+      "type": "click",
+      "x": 1326,
+      "y": 641,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:15.854665"
+    },
+    {
+      "type": "click",
+      "x": 43,
+      "y": 791,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:17.041345"
+    },
+    {
+      "type": "click",
+      "x": 1263,
+      "y": 494,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:19.896675"
+    },
+    {
+      "type": "click",
+      "x": 631,
+      "y": 552,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:22.156526"
+    },
+    {
+      "type": "click",
+      "x": 61,
+      "y": 771,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:22.880501"
+    },
+    {
+      "type": "click",
+      "x": 724,
+      "y": 856,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:23.437996"
+    },
+    {
+      "type": "click",
+      "x": 1899,
+      "y": 230,
+      "button": "left",
+      "timestamp": "2025-10-11T21:26:25.597450"
+    },
+    {
+      "type": "input",
+      "target": {
+        "tagName": "INPUT",
+        "type": "text",
+        "name": "field_0",
+        "value": "user@example.com"
+      },
+      "timestamp": "2025-10-11T21:26:27.213785"
+    },
+    {
+      "type": "input",
+      "target": {
+        "tagName": "INPUT",
+        "type": "text",
+        "name": "field_1",
+        "value": "Test User"
+      },
+      "timestamp": "2025-10-11T21:26:28.228052"
+    },
+    {
+      "type": "input",
+      "target": {
+        "tagName": "INPUT",
+        "type": "text",
+        "name": "field_2",
+        "value": "Test123!"
+      },
+      "timestamp": "2025-10-11T21:26:29.791968"
+    },
+    {
+      "type": "input",
+      "target": {
+        "tagName": "INPUT",
+        "type": "text",
+        "name": "field_3",
+        "value": "Test123!"
+      },
+      "timestamp": "2025-10-11T21:26:31.687000"
+    },
+    {
+      "type": "input",
+      "target": {
+        "tagName": "INPUT",
+        "type": "text",
+        "name": "field_4",
+        "value": "Test123!"
+      },
+      "timestamp": "2025-10-11T21:26:33.615629"
+    }
+  ],
+  "risk_score": 0.09252977443983493
+}
