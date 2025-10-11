@@ -25,6 +25,12 @@ from sklearn.ensemble import VotingClassifier
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import Pipeline as ImbPipeline
 from category_encoders import TargetEncoder
+from flask import Flask
+from flask_cors import CORS
+import os
+from dotenv import load_dotenv
+from .biometrics.api import init_app as init_biometrics
+
 
 # Import our identity database
 from identity_db import identity_db
@@ -944,5 +950,40 @@ def get_test_identities():
         }
     })
 
+def create_app():
+    app = Flask(__name__)
+    
+    # Load environment variables
+    load_dotenv()
+    
+    # Configuration
+    app.config.update(
+        SECRET_KEY=os.getenv('SECRET_KEY', 'dev-key-please-change'),
+        MAX_CONTENT_LENGTH=16 * 1024 * 1024,  # 16MB max upload
+        JSON_SORT_KEYS=False
+    )
+    
+    # Enable CORS
+    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    
+    # Initialize blueprints
+    from .routes import bp as main_bp
+    app.register_blueprint(main_bp)
+    
+    # Initialize biometrics
+    init_biometrics(app)
+    
+    # Error handlers
+    @app.errorhandler(404)
+    def not_found(error):
+        return jsonify({'error': 'Not found'}), 404
+    
+    @app.errorhandler(500)
+    def server_error(error):
+        return jsonify({'error': 'Internal server error'}), 500
+    
+    return app
+
 if __name__ == '__main__':
-    app.run(debug=DEBUG, host='0.0.0.0', port=PORT)
+    app = create_app()
+    app.run(debug=True, host='0.0.0.0', port=5000)
