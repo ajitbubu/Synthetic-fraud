@@ -6,11 +6,25 @@ import numpy as np
 from datetime import datetime, date, timedelta
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from joblib import load
+from joblib import load, dump
 from dataclasses import asdict, dataclass
 import json
 import random
-from typing import Optional, Dict, Any, List
+import hashlib
+from typing import Optional, Dict, Any, List, Tuple, Union
+from collections import Counter
+
+# ML Imports
+import xgboost as xgb
+import lightgbm as lgb
+import tensorflow as tf
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import classification_report, roc_auc_score
+from sklearn.preprocessing import StandardScaler, MinMaxScaler
+from sklearn.ensemble import VotingClassifier
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline as ImbPipeline
+from category_encoders import TargetEncoder
 
 # Import our identity database
 from identity_db import identity_db
@@ -34,6 +48,146 @@ MODEL_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "mode
 DEBUG = os.environ.get('FLASK_DEBUG', 'true').lower() == 'true'
 PORT = int(os.environ.get('PORT', 5001))
 
+class FraudDetectionEnsemble:
+    def __init__(self):
+        self.models = {
+            'xgb': None,
+            'lgb': None,
+            'nn': None,
+            'voting': None
+        }
+        self.scaler = StandardScaler()
+        self.feature_importances_ = None
+        self.classes_ = np.array([0, 1])
+        self.n_features_in_ = 50
+        
+    def fit(self, X, y):
+        # Split data into train and validation
+        X_train, X_val, y_train, y_val = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
+        
+        # Scale features
+        X_train_scaled = self.scaler.fit_transform(X_train)
+        X_val_scaled = self.scaler.transform(X_val)
+        
+        # Handle class imbalance with SMOTE
+        smote = SMOTE(random_state=42)
+        X_train_smote, y_train_smote = smote.fit_resample(X_train_scaled, y_train)
+        
+        # Train XGBoost
+        xgb_model = xgb.XGBClassifier(
+            n_estimators=200,
+            max_depth=5,
+            learning_rate=0.1,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            scale_pos_weight=sum(y==0)/sum(y==1)  # Handle class imbalance
+        )
+        xgb_model.fit(X_train_smote, y_train_smote)
+        
+        # Train LightGBM
+        lgb_model = lgb.LGBMClassifier(
+            n_estimators=200,
+            max_depth=5,
+            learning_rate=0.05,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            class_weight='balanced'
+        )
+        lgb_model.fit(X_train_smote, y_train_smote)
+        
+        # Train Neural Network
+        nn_model = self._build_nn_model(X_train_smote.shape[1])
+        nn_model.fit(
+            X_train_smote, 
+            y_train_smote,
+            epochs=20,
+            batch_size=32,
+            validation_data=(X_val_scaled, y_val),
+            verbose=0
+        )
+        
+        # Create ensemble
+        self.models['xgb'] = xgb_model
+        self.models['lgb'] = lgb_model
+        self.models['nn'] = nn_model
+        
+        # Create voting classifier
+        voting_clf = VotingClassifier(
+            estimators=[
+                ('xgb', xgb_model),
+                ('lgb', lgb_model),
+                ('nn', self._create_sklearn_estimator(nn_model))
+            ],
+            voting='soft'
+        )
+        
+        # Fit voting classifier
+        voting_clf.fit(X_train_scaled, y_train)
+        self.models['voting'] = voting_clf
+        
+        # Calculate feature importances (average of XGBoost and LightGBM)
+        self.feature_importances_ = (
+            xgb_model.feature_importances_ + 
+            lgb_model.feature_importances_
+        ) / 2
+        
+        return self
+    
+    def predict_proba(self, X):
+        if not hasattr(X, 'shape') or len(X.shape) != 2:
+            X = np.array(X).reshape(1, -1)
+        
+        X_scaled = self.scaler.transform(X)
+        
+        # Get predictions from all models
+        xgb_proba = self.models['xgb'].predict_proba(X_scaled)
+        lgb_proba = self.models['lgb'].predict_proba(X_scaled)
+        nn_proba = self.models['nn'].predict(X_scaled, verbose=0)
+        
+        # Average the predictions
+        avg_proba = (xgb_proba + lgb_proba + nn_proba) / 3
+        
+        return avg_proba
+    
+    def _build_nn_model(self, input_dim):
+        model = tf.keras.Sequential([
+            tf.keras.layers.Input(shape=(input_dim,)),
+            tf.keras.layers.Dense(64, activation='relu'),
+            tf.keras.layers.Dropout(0.3),
+            tf.keras.layers.Dense(32, activation='relu'),
+            tf.keras.layers.Dropout(0.2),
+            tf.keras.layers.Dense(1, activation='sigmoid')
+        ])
+        
+        model.compile(
+            optimizer=tf.keras.optimizers.Adam(learning_rate=0.001),
+            loss='binary_crossentropy',
+            metrics=['accuracy']
+        )
+        
+        return model
+    
+    def _create_sklearn_estimator(self, keras_model):
+        from sklearn.base import BaseEstimator, ClassifierMixin
+        
+        class KerasClassifierWrapper(BaseEstimator, ClassifierMixin):
+            def __init__(self, model):
+                self.model = model
+                self.classes_ = np.array([0, 1])
+            
+            def fit(self, X, y):
+                return self
+            
+            def predict_proba(self, X):
+                proba = self.model.predict(X, verbose=0)
+                return np.column_stack((1 - proba, proba))
+        
+        return KerasClassifierWrapper(keras_model)
+
 # Load or create fallback model
 def load_model():
     try:
@@ -42,56 +196,8 @@ def load_model():
     except Exception as e:
         print(f"Error loading model: {e}")
     
-    # Fallback model
-    from sklearn.ensemble import RandomForestClassifier
-    from sklearn.base import BaseEstimator, ClassifierMixin
-    import numpy as np
-    
-    class FallbackModel(BaseEstimator, ClassifierMixin):
-        def __init__(self):
-            self.classes_ = np.array([0, 1])
-            self.n_features_in_ = 50  # Expected number of features
-            
-        def fit(self, X, y):
-            return self
-            
-        def predict_proba(self, X):
-            # Simple rule-based fallback
-            if not hasattr(X, 'shape') or len(X.shape) != 2:
-                X = np.array(X).reshape(1, -1)
-                
-            n_samples = X.shape[0]
-            probs = np.zeros((n_samples, 2))
-            
-            for i in range(n_samples):
-                x = X[i]
-                risk = 0.1  # Base risk
-                
-                # Apply some simple rules if we have the expected features
-                if len(x) > 0:
-                    # Amount-based risk
-                    amount = x[0] if len(x) > 0 else 0
-                    risk += min(0.5, amount / 10000)
-                    
-                    # Prior frauds
-                    if len(x) > 3:
-                        risk += min(0.3, x[3] * 0.1)
-                        
-                    # Email risk
-                    if len(x) > 6 and x[6] > 0.7:  # email_domain_risk
-                        risk += 0.2
-                        
-                    # Country mismatch
-                    if len(x) > 8 and x[8] > 0:  # country_mismatch
-                        risk += 0.2
-                
-                # Cap risk between 1% and 99%
-                risk = max(0.01, min(0.99, risk))
-                probs[i] = [1 - risk, risk]
-                
-            return probs
-    
-    return FallbackModel()
+    # Return a new ensemble model if no saved model exists
+    return FraudDetectionEnsemble()
 
 # Initialize model
 model = load_model()
@@ -121,52 +227,119 @@ class FraudFeatureExtractor:
         
         # 1. Basic application features
         amount = float(data.get('application_amount', 0))
-        income = float(data.get('income', 0)) if data.get('income') else 5000  # Default if not provided
+        income = float(data.get('income', 0)) if data.get('income') else 5000
         age = self._calculate_age(data.get('dob'))
         
         # 2. Identity verification features
         ssn = data.get('ssn', '')
-        first_name = data.get('first_name', '')
-        last_name = data.get('last_name', '')
-        email = data.get('email', '')
-        phone = data.get('phone', '')
+        first_name = data.get('first_name', '').strip().lower()
+        last_name = data.get('last_name', '').strip().lower()
+        email = data.get('email', '').strip().lower()
+        phone = data.get('phone', '').replace(' ', '').replace('-', '')
+        address = data.get('address', '').lower()
+        ip = data.get('ip_address', '127.0.0.1')
         
-        # 3. Check identity matches
+        # 3. Check identity matches and other verifications
         ssn_name_check = identity_db.check_ssn_name_match(ssn, first_name, last_name)
         email_ssn_check = identity_db.check_email_ssn_match(email, ssn)
         phone_ssn_check = identity_db.check_phone_ssn_match(phone, ssn)
         temp_email_check = identity_db.check_temp_email(email)
-        velocity_check = identity_db.check_application_velocity(
-            data.get('ip_address', '127.0.0.1')
-        )
+        velocity_check = identity_db.check_application_velocity(ip)
         
-        # 4. Feature engineering
-        features.extend([
-            # Basic features (5)
-            amount,                           # 0: Application amount
-            income,                           # 1: Income
-            age,                              # 2: Age
-            float(data.get('num_prior_frauds', 0)),  # 3: Prior frauds
-            float(data.get('ip_risk_score', 0.5)),   # 4: IP risk
+        # 4. Extract email and phone details
+        email_parts = email.split('@')
+        username = email_parts[0] if len(email_parts) > 1 else ''
+        domain = email_parts[1] if len(email_parts) > 1 else ''
+        
+        # 5. Extract address components
+        address_parts = address.split(',')
+        street = address_parts[0] if address_parts else ''
+        city = address_parts[1].strip() if len(address_parts) > 1 else ''
+        state_zip = address_parts[2].strip().split(' ') if len(address_parts) > 2 else ['', '']
+        state = state_zip[0] if len(state_zip) > 0 else ''
+        zipcode = state_zip[1] if len(state_zip) > 1 else ''
+        
+        # 6. Calculate derived features
+        ssn_digits = re.sub(r'\D', '', ssn)
+        ssn_area = int(ssn_digits[:3]) if len(ssn_digits) >= 3 else 0
+        ssn_group = int(ssn_digits[3:5]) if len(ssn_digits) >= 5 else 0
+        
+        # 7. Feature engineering - 50+ features
+        features = [
+            # Basic application features (10)
+            amount,                                   # 0: Application amount
+            income,                                   # 1: Income
+            age,                                      # 2: Age
+            float(data.get('num_prior_frauds', 0)),   # 3: Prior frauds
+            float(data.get('ip_risk_score', 0.5)),    # 4: IP risk score
+            amount / max(income, 1),                 # 5: Amount to income ratio
+            np.log1p(amount),                        # 6: Log of amount
+            np.log1p(income),                        # 7: Log of income
+            float(age < 25 or age > 70),             # 8: Age risk flag
+            float(amount > 10000),                   # 9: High amount flag
             
-            # Identity verification (5)
-            float(not ssn_name_check['match']),      # 5: SSN-Name mismatch
-            float(not email_ssn_check['match']),     # 6: Email-SSN mismatch
-            float(not phone_ssn_check['match']),     # 7: Phone-SSN mismatch
-            float(temp_email_check['is_temp']),      # 8: Temp email
-            float(velocity_check['is_high_velocity']), # 9: High velocity
+            # Identity verification (10)
+            float(not ssn_name_check['match']),      # 10: SSN-Name mismatch
+            float(not email_ssn_check['match']),     # 11: Email-SSN mismatch
+            float(not phone_ssn_check['match']),     # 12: Phone-SSN mismatch
+            float(temp_email_check['is_temp']),      # 13: Temp email
+            float(velocity_check['is_high_velocity']), # 14: High velocity
+            float(ssn_name_check.get('confidence', 0)), # 15: SSN-Name confidence
+            float(email_ssn_check.get('confidence', 0)), # 16: Email-SSN confidence
+            float(phone_ssn_check.get('confidence', 0)), # 17: Phone-SSN confidence
+            float(velocity_check.get('recent_apps', 0)), # 18: Recent applications
+            float('@' in email),                    # 19: Has @ in email
             
-            # Derived features (10)
-            amount / max(income, 1),          # 10: Amount to income ratio
-            len(str(ssn).replace('-', '')),   # 11: SSN length
-            len(email.split('@')[0]) if '@' in email else 0,  # 12: Username length
-            len(phone.replace(' ', '').replace('-', '')),  # 13: Phone length
-            float('@' in email),              # 14: Has @ in email
+            # Email features (10)
+            len(username),                          # 20: Username length
+            len(domain),                            # 21: Domain length
+            float('.' in domain),                   # 22: Has dot in domain
+            float('+' in username),                 # 23: Has plus in username
+            float('..' in email),                   # 24: Has double dots
+            float(len(username) > 20),              # 25: Long username
+            float(any(c.isdigit() for c in username)), # 26: Has digits in username
+            float(sum(c.isdigit() for c in username) / max(1, len(username))), # 27: Digit ratio
+            float('.' in username),                 # 28: Has dot in username
+            float('-' in username),                 # 29: Has hyphen in username
             
-            # ... (add more features as needed to reach 50+)
-            # For demo, we'll pad with zeros
-            *[0.0] * 35  # 15-49: Placeholder for additional features
-        ])
+            # Phone features (5)
+            len(phone),                             # 30: Phone number length
+            float(phone.startswith('1')),           # 31: Starts with 1
+            float(phone.startswith(('800', '888', '877', '866'))), # 32: Toll-free
+            float(phone.isdigit()),                 # 33: All digits
+            float(len(set(phone)) < 5),             # 34: Low digit variety
+            
+            # SSN features (5)
+            len(ssn_digits),                        # 35: SSN length
+            float(ssn_area < 900),                  # 36: Valid SSN area
+            float(ssn_area > 0),                    # 37: Non-zero area
+            ssn_area / 1000.0,                      # 38: Normalized area
+            ssn_group / 100.0,                      # 39: Normalized group
+            
+            # Address features (5)
+            len(address.split()),                   # 40: Word count in address
+            float('po box' in address or 'p.o. box' in address), # 41: PO Box
+            float(any(word in address for word in ['apt', 'unit', '#'])), # 42: Has unit
+            float(city and state and zipcode),      # 43: Complete address
+            float(len(zipcode) == 5 and zipcode.isdigit()), # 44: Valid ZIP
+            
+            # IP address features (5)
+            float(ip.count('.') == 3),              # 45: Valid IP format
+            float(ip.startswith(('192.168.', '10.', '172.16.'))), # 46: Private IP
+            float(ip.startswith(('2001:', '2601:'))), # 47: IPv6
+            float(ip in ['127.0.0.1', '::1']),      # 48: Localhost
+            float(sum(int(x) for x in ip.split('.') if x.isdigit())), # 49: IP sum
+            
+            # Additional features (5)
+            float(len(first_name) < 2 or len(last_name) < 2), # 50: Short name
+            float(any(c.isdigit() for c in first_name + last_name)), # 51: Digits in name
+            float(' ' in first_name or ' ' in last_name), # 52: Space in name
+            float(len(first_name) > 20 or len(last_name) > 20), # 53: Long name
+            float(age < 18 or age > 100)            # 54: Unrealistic age
+        ]
+        
+        # Ensure we have exactly 50 features (can be adjusted as needed)
+        return np.array([features[:50]])
         
         return np.array([features[:50]])  # Ensure exactly 50 features
     
