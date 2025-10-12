@@ -405,7 +405,25 @@ class BehavioralBiometrics:
     # ===== Behavioral Analysis =====
     
     def analyze_behavior(self) -> Dict[str, Any]:
-        """Analyze collected behavioral data and generate a risk score."""
+        """
+        Analyze collected behavioral data and generate a comprehensive risk assessment.
+        
+        Returns:
+            Dictionary containing:
+            - session_duration: Duration of the session in seconds
+            - inactivity_periods: Analysis of inactivity patterns
+            - keystroke_analysis: Detailed keystroke dynamics analysis
+            - mouse_analysis: Mouse movement and interaction patterns
+            - form_analysis: Form filling behavior analysis
+            - device_analysis: Device fingerprinting data
+            - timing_analysis: Detailed timing pattern analysis
+            - anomalies: Detected anomalies across all modalities
+            - risk_factors: List of identified risk factors
+            - overall_risk_score: Composite risk score (0-1)
+            - confidence: Confidence in the assessment (0-1)
+            - behavioral_fingerprint: Unique fingerprint of user behavior
+        """
+        # Initialize analysis structure
         analysis = {
             'session_duration': time.time() - self.session_start,
             'inactivity_periods': self._analyze_inactivity(),
@@ -413,51 +431,107 @@ class BehavioralBiometrics:
             'mouse_analysis': self._analyze_mouse_behavior(),
             'form_analysis': self._analyze_form_interaction(),
             'device_analysis': self._analyze_device_data(),
+            'timing_analysis': self._analyze_timing_patterns(),
             'anomalies': {},
             'risk_factors': [],
-            'overall_risk_score': 0.0
+            'overall_risk_score': 0.0,
+            'confidence': 0.0
         }
         
-        # Detect anomalies in each modality
+        # Calculate confidence based on data sufficiency
+        analysis['confidence'] = self._calculate_confidence(analysis)
+        
+        # Detect anomalies in each modality with enhanced detection
         keystroke_anomalies = self._detect_keystroke_anomalies(analysis['keystroke_analysis'])
         mouse_anomalies = self._detect_mouse_anomalies(analysis['mouse_analysis'])
         form_anomalies = self._detect_form_anomalies(analysis['form_analysis'])
+        timing_anomalies = self._detect_timing_anomalies(analysis['timing_analysis'])
         
-        analysis['anomalies'].update({
-            'keystroke': keystroke_anomalies,
-            'mouse': mouse_anomalies,
-            'form': form_anomalies
-        })
-        
-        # Calculate overall risk score (0-1)
+        # Collect risk factors with their weights and severities
         risk_factors = []
         
-        # Keystroke risk factors
-        if keystroke_anomalies['is_anomalous']:
-            risk_factors.append(('keystroke_anomaly', 0.7))
+        # Keystroke risk factors (high precision indicators)
+        if keystroke_anomalies.get('is_anomalous', False):
+            analysis['anomalies']['keystroke'] = keystroke_anomalies
+            for reason in keystroke_anomalies.get('reasons', []):
+                severity = 0.4  # Base weight for keystroke anomalies
+                if 'bot' in reason.lower():
+                    severity = 0.7  # Higher severity for bot-like behavior
+                risk_factors.append((reason, severity))
         
         # Mouse behavior risk factors
-        if mouse_anomalies['is_anomalous']:
-            risk_factors.append(('mouse_anomaly', 0.6))
-            
+        if mouse_anomalies.get('is_anomalous', False):
+            analysis['anomalies']['mouse'] = mouse_anomalies
+            for reason in mouse_anomalies.get('reasons', []):
+                severity = 0.3  # Base weight for mouse anomalies
+                if 'bot' in reason.lower() or 'automation' in reason.lower():
+                    severity = 0.6  # Higher severity for automation indicators
+                risk_factors.append((reason, severity))
+        
         # Form interaction risk factors
-        if form_anomalies['is_anomalous']:
-            risk_factors.append(('form_anomaly', 0.8))
-            
-        # Device fingerprinting risk factors
+        if form_anomalies.get('is_anomalous', False):
+            analysis['anomalies']['form'] = form_anomalies
+            for reason in form_anomalies.get('reasons', []):
+                severity = 0.35  # Base weight for form anomalies
+                if 'sensitive' in reason.lower():
+                    severity = 0.8  # Highest severity for sensitive field issues
+                risk_factors.append((reason, severity))
+        
+        # Timing pattern risk factors
+        if timing_anomalies.get('is_anomalous', False):
+            analysis['anomalies']['timing'] = timing_anomalies
+            for reason in timing_anomalies.get('reasons', []):
+                severity = 0.25  # Base weight for timing anomalies
+                if 'mechanical' in reason.lower():
+                    severity = 0.6  # Higher severity for mechanical patterns
+                risk_factors.append((reason, severity))
+        
+        # Device risk assessment
         device_risk = self._assess_device_risk(analysis['device_analysis'])
         if device_risk > 0.5:
-            risk_factors.append(('device_risk', device_risk))
+            risk_factors.append((f'device_risk_{int(device_risk*100)}', device_risk))
         
-        # Calculate overall risk score (weighted average of risk factors)
+        # Synthetic identity detection
+        synthetic_risk = self._detect_synthetic_identity(analysis)
+        if synthetic_risk > 0.5:  # Threshold for synthetic identity risk
+            risk_factors.append((f'synthetic_identity_risk_{int(synthetic_risk*100)}', synthetic_risk))
+        
+        # Calculate overall risk score with confidence adjustment
         if risk_factors:
-            total_weight = sum(weight for _, weight in risk_factors)
-            weighted_sum = sum(weight * risk for risk, weight in risk_factors)
-            analysis['overall_risk_score'] = min(1.0, weighted_sum / total_weight)
+            # Apply weights based on risk factor type
+            weighted_scores = []
+            for reason, severity in risk_factors:
+                weight = 1.0
+                # Adjust weights based on risk factor type
+                if 'keystroke' in reason or 'typing' in reason:
+                    weight *= 0.8  # Slightly lower weight for keystroke-only indicators
+                elif 'mouse' in reason:
+                    weight *= 0.7  # Lower weight for mouse-only indicators
+                elif 'form' in reason or 'field' in reason:
+                    weight *= 0.9  # High weight for form interactions
+                elif 'device' in reason or 'synthetic' in reason:
+                    weight *= 1.0  # Full weight for device and synthetic identity risks
+                    
+                weighted_scores.append(severity * weight)
+            
+            # Calculate base score (weighted average of risk factors)
+            base_score = sum(weighted_scores) / len(weighted_scores) if weighted_scores else 0.0
+            
+            # Adjust score based on confidence (lower confidence reduces the score)
+            confidence = analysis['confidence']
+            adjusted_score = base_score * (0.5 + 0.5 * confidence)
+            
+            # Apply non-linear scaling to emphasize higher risks
+            analysis['overall_risk_score'] = min(1.0, adjusted_score ** 0.8)
         
-        analysis['risk_factors'] = [factor[0] for factor in risk_factors]
+        # Add behavioral fingerprint
+        analysis['behavioral_fingerprint'] = self.get_behavioral_fingerprint()
+        
+        # Update instance state
         self.risk_score = analysis['overall_risk_score']
         self.behavioral_profile = analysis
+        self.anomaly_scores = {k: v.get('anomaly_score', 0) 
+                             for k, v in analysis.get('anomalies', {}).items()}
         
         return analysis
     
@@ -739,3 +813,106 @@ class BehavioralBiometrics:
         instance.behavioral_profile = data.get('behavioral_profile', {})
         instance.risk_score = data.get('risk_score', 0.0)
         return instance
+
+def _calculate_confidence(self, analysis: Dict) -> float:
+    """Calculate confidence score based on data sufficiency."""
+    confidence_factors = []
+    
+    # Keystroke data confidence
+    if analysis.get('keystroke_analysis', {}).get('total_keystrokes', 0) >= 10:
+        confidence_factors.append(0.8)
+    elif analysis.get('keystroke_analysis', {}).get('total_keystrokes', 0) >= 5:
+        confidence_factors.append(0.5)
+    
+    # Mouse data confidence
+    if analysis.get('mouse_analysis', {}).get('total_distance', 0) > 100:
+        confidence_factors.append(0.7)
+    
+    # Form interaction confidence
+    if analysis.get('form_analysis', {}).get('total_fields', 0) >= 3:
+        confidence_factors.append(0.6)
+    
+    # Session duration confidence
+    if analysis['session_duration'] > 30:  # At least 30 seconds
+        confidence_factors.append(min(1.0, analysis['session_duration'] / 120))
+    
+    return sum(confidence_factors) / max(1, len(confidence_factors)) if confidence_factors else 0.3
+
+def _analyze_timing_patterns(self) -> Dict:
+    """Analyze timing patterns in user interactions."""
+    timing = {
+        'keystroke_timing': {},
+        'mouse_timing': {},
+        'form_timing': {}
+    }
+    
+    # Keystroke timing analysis
+    if self.keystroke_data['timestamps']:
+        intervals = np.diff(sorted(self.keystroke_data['timestamps']))
+        if len(intervals) > 0:
+            timing['keystroke_timing'] = {
+                'mean_interval': float(np.mean(intervals)),
+                'std_interval': float(np.std(intervals)) if len(intervals) > 1 else 0,
+                'is_mechanical': float(np.std(intervals) < 0.02)  # Very consistent timing
+            }
+    
+    # Mouse timing analysis
+    if self.mouse_data['movements']:
+        movement_times = [m[2] for m in self.mouse_data['movements']]
+        if len(movement_times) > 1:
+            timing['mouse_timing'] = {
+                'movement_rate': len(movement_times) / (max(movement_times) - min(movement_times)) if len(movement_times) > 1 else 0
+            }
+    
+    return timing
+
+def _detect_timing_anomalies(self, timing: Dict) -> Dict:
+    """Detect anomalies in timing patterns."""
+    anomalies = []
+    
+    # Check for mechanical timing patterns
+    if timing.get('keystroke_timing', {}).get('is_mechanical', False):
+        anomalies.append('mechanical_typing_pattern')
+    
+    # Check for unnaturally fast form completion
+    form_analysis = getattr(self, 'form_analysis', {})
+    if form_analysis and form_analysis.get('total_fields', 0) > 0:
+        avg_time_per_field = form_analysis.get('total_time', 0) / form_analysis['total_fields']
+        if avg_time_per_field < 0.5:  # Less than 500ms per field
+            anomalies.append('rapid_form_completion')
+    
+    return {
+        'is_anomalous': len(anomalies) > 0,
+        'reasons': anomalies,
+        'anomaly_score': min(1.0, len(anomalies) * 0.4)
+    }
+
+def _detect_synthetic_identity(self, analysis: Dict) -> float:
+    """Detect potential synthetic identity patterns."""
+    risk_score = 0.0
+    
+    # Check for copy-paste behavior in form fields
+    if analysis.get('form_analysis', {}).get('copy_paste_events', 0) > 2:
+        risk_score += 0.3
+    
+    # Check for device inconsistencies
+    device = analysis.get('device_analysis', {})
+    if device.get('browser') and device.get('os'):
+        browser = device['browser'].lower()
+        os_name = device['os'].lower()
+        
+        # Check for mismatched browser/OS combinations
+        if ('chrome' in browser and 'windows' not in os_name and 
+            'mac' not in os_name and 'linux' not in os_name):
+            risk_score += 0.5
+    
+    # Check for headless browser indicators
+    if any([
+        'headless' in device.get('user_agent', '').lower(),
+        'phantom' in device.get('user_agent', '').lower(),
+        device.get('webgl_vendor') == 'Google Inc.' and 
+        device.get('webgl_renderer') == 'Google SwiftShader'
+    ]):
+        risk_score = max(risk_score, 0.8)  # High confidence for headless browsers
+    
+    return min(1.0, risk_score)
