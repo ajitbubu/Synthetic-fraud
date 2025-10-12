@@ -12,17 +12,22 @@ from datetime import datetime
 class BehavioralBiometrics:
     """Captures and analyzes behavioral biometrics for fraud detection."""
     
-    def __init__(self, user_id: str, window_size: int = 100):
+    def __init__(self, user_id: str, window_size: int = 100, data_dir: str = 'behavioral_data'):
         """Initialize the behavioral biometrics tracker.
         
         Args:
             user_id: Unique identifier for the user/session
             window_size: Number of recent events to keep in memory
+            data_dir: Directory to store behavioral data
         """
         self.user_id = user_id
         self.window_size = window_size
         self.session_start = time.time()
         self.last_activity = self.session_start
+        self.data_dir = Path(data_dir)
+        
+        # Create data directory if it doesn't exist
+        self.data_dir.mkdir(parents=True, exist_ok=True)
         
         # Initialize data structures for different biometric modalities
         self.keystroke_data = {
@@ -34,20 +39,29 @@ class BehavioralBiometrics:
             'last_key': None,
             'last_key_time': None,
             'backspace_count': 0,
-            'total_keystrokes': 0
+            'total_keystrokes': 0,
+            'typing_speeds': deque(maxlen=100),  # Track WPM over time
+            'current_word': [],
+            'current_word_start': None,
+            'word_times': []
         }
         
         self.mouse_data = {
             'movements': [],
+            'movement_segments': [],  # For trajectory analysis
             'clicks': [],
             'scrolls': [],
+            'scroll_patterns': [],  # Track scroll behavior patterns
             'speeds': deque(maxlen=window_size),
             'accelerations': deque(maxlen=window_size - 1),
             'angles': deque(maxlen=window_size - 2),
+            'jerk': deque(maxlen=window_size - 3),  # For detecting unnatural movements
             'last_position': None,
             'last_time': None,
+            'last_velocity': None,
             'total_distance': 0.0,
-            'click_count': 0
+            'click_count': 0,
+            'trajectory_points': []  # Raw points for trajectory analysis
         }
         
         self.form_interaction = {
@@ -79,10 +93,18 @@ class BehavioralBiometrics:
             'connection_type': None
         }
         
-        # Behavioral profile (will be updated as data is collected)
+        # Behavioral profile and session data
         self.behavioral_profile = {}
         self.anomaly_scores = {}
         self.risk_score = 0.0
+        self.session_id = hashlib.sha256(f"{user_id}_{self.session_start}".encode()).hexdigest()
+        self.sessions = self._load_sessions()
+        
+        # Load historical data if available
+        self.historical_data = self._load_historical_data()
+        
+        # Initialize behavioral baselines
+        self.baselines = self._initialize_baselines()
     
     # ===== Keystroke Dynamics =====
     
@@ -404,16 +426,96 @@ class BehavioralBiometrics:
     
     # ===== Behavioral Analysis =====
     
+    def compare_with_history(self, current_fingerprint: Dict[str, Any]) -> Dict[str, Any]:
+        """Compare current behavior with historical patterns.
+        
+        Args:
+            current_fingerprint: The current behavioral fingerprint
+            
+        Returns:
+            Dictionary with comparison results and anomaly scores
+        """
+        fingerprint_file = self.data_dir / f"{self.user_id}_fingerprint.json"
+        if not fingerprint_file.exists():
+            return {
+                'has_history': False,
+                'similarity_score': 0.0,
+                'anomalies': [],
+                'confidence': 0.0
+            }
+            
+        try:
+            with open(fingerprint_file, 'r') as f:
+                historical_fingerprints = json.load(f)
+                
+            if not historical_fingerprints:
+                return {
+                    'has_history': False,
+                    'similarity_score': 0.0,
+                    'anomalies': [],
+                    'confidence': 0.0
+                }
+                
+            # Simple comparison - in practice, use more sophisticated metrics
+            current_data = current_fingerprint['data']
+            similarities = []
+            anomalies = []
+            
+            for hist_fp in historical_fingerprints[-5:]:  # Compare with last 5 sessions
+                hist_data = hist_fp['data']
+                
+                # Compare typing speed
+                curr_speed = current_data['typing_patterns']['avg_speed_wpm']
+                hist_speed = hist_data['typing_patterns']['avg_speed_wpm']
+                speed_diff = abs(curr_speed - hist_speed) / max(1, hist_speed)
+                
+                if speed_diff > 0.5:  # More than 50% difference
+                    anomalies.append(f"Typing speed anomaly: {curr_speed:.1f} vs {hist_speed:.1f} WPM")
+                
+                # Compare mouse behavior
+                curr_mouse = current_data['mouse_behavior']['avg_speed']
+                hist_mouse = hist_data['mouse_behavior']['avg_speed']
+                mouse_diff = abs(curr_mouse - hist_mouse) / max(0.1, hist_mouse)
+                
+                if mouse_diff > 1.0:  # More than 100% difference
+                    anomalies.append(f"Mouse speed anomaly: {curr_mouse:.2f} vs {hist_mouse:.2f} px/ms")
+                
+                # Calculate overall similarity (simple average for demo)
+                similarity = 1.0 / (1.0 + speed_diff + mouse_diff)
+                similarities.append(similarity)
+            
+            avg_similarity = float(np.mean(similarities)) if similarities else 0.0
+            
+            return {
+                'has_history': True,
+                'similarity_score': avg_similarity,
+                'anomalies': anomalies,
+                'confidence': min(0.9, len(historical_fingerprints) * 0.1),  # Cap at 0.9
+                'sessions_compared': len(historical_fingerprints)
+            }
+            
+        except (json.JSONDecodeError, IOError, KeyError) as e:
+            return {
+                'has_history': False,
+                'error': str(e),
+                'similarity_score': 0.0,
+                'anomalies': [],
+                'confidence': 0.0
+            }
+    
     def analyze_behavior(self) -> Dict[str, Any]:
         """
-        Analyze collected behavioral data and generate a comprehensive risk assessment.
+        Analyze collected behavioral data and generate a comprehensive risk assessment
+        with enhanced features including typing speed analysis, mouse trajectory analysis,
+        scroll behavior analysis, and multi-session comparison.
         
         Returns:
             Dictionary containing:
             - session_duration: Duration of the session in seconds
             - inactivity_periods: Analysis of inactivity patterns
-            - keystroke_analysis: Detailed keystroke dynamics analysis
-            - mouse_analysis: Mouse movement and interaction patterns
+            - keystroke_analysis: Detailed keystroke dynamics analysis including typing speed
+            - mouse_analysis: Mouse movement and interaction patterns with trajectory analysis
+            - scroll_analysis: Scroll behavior patterns
             - form_analysis: Form filling behavior analysis
             - device_analysis: Device fingerprinting data
             - timing_analysis: Detailed timing pattern analysis
@@ -422,20 +524,29 @@ class BehavioralBiometrics:
             - overall_risk_score: Composite risk score (0-1)
             - confidence: Confidence in the assessment (0-1)
             - behavioral_fingerprint: Unique fingerprint of user behavior
+            - session_comparison: Comparison with historical sessions
         """
-        # Initialize analysis structure
+        # Initialize analysis structure with enhanced metrics
         analysis = {
+            'session_id': self.session_id,
+            'session_start': datetime.fromtimestamp(self.session_start).isoformat(),
             'session_duration': time.time() - self.session_start,
             'inactivity_periods': self._analyze_inactivity(),
             'keystroke_analysis': self._analyze_keystrokes(),
             'mouse_analysis': self._analyze_mouse_behavior(),
+            'scroll_analysis': self._analyze_scroll_behavior(),
             'form_analysis': self._analyze_form_interaction(),
             'device_analysis': self._analyze_device_data(),
             'timing_analysis': self._analyze_timing_patterns(),
             'anomalies': {},
             'risk_factors': [],
             'overall_risk_score': 0.0,
-            'confidence': 0.0
+            'confidence': 0.0,
+            'features': {
+                'typing_speed_analysis': self._analyze_typing_speed(),
+                'mouse_trajectory': self._analyze_mouse_trajectory(),
+                'interaction_patterns': self._extract_interaction_pattern()
+            }
         }
         
         # Calculate confidence based on data sufficiency
@@ -524,8 +635,33 @@ class BehavioralBiometrics:
             # Apply non-linear scaling to emphasize higher risks
             analysis['overall_risk_score'] = min(1.0, adjusted_score ** 0.8)
         
-        # Add behavioral fingerprint
-        analysis['behavioral_fingerprint'] = self.get_behavioral_fingerprint()
+        # Generate and add behavioral fingerprint
+        fingerprint = self.get_behavioral_fingerprint()
+        analysis['behavioral_fingerprint'] = fingerprint
+        
+        # Compare with historical data
+        analysis['session_comparison'] = self.compare_with_history(fingerprint)
+        
+        # Add historical anomalies if any
+        if analysis['session_comparison']['has_history']:
+            hist_anomalies = analysis['session_comparison'].get('anomalies', [])
+            if hist_anomalies:
+                if 'historical' not in analysis['anomalies']:
+                    analysis['anomalies']['historical'] = {
+                        'is_anomalous': True,
+                        'reasons': [],
+                        'confidence': analysis['session_comparison']['confidence']
+                    }
+                analysis['anomalies']['historical']['reasons'].extend(hist_anomalies)
+        
+        # Update risk score based on historical comparison
+        if analysis['session_comparison']['has_history']:
+            similarity = analysis['session_comparison']['similarity_score']
+            if similarity < 0.5:  # Threshold for significant deviation
+                risk_factor = min(1.0, (0.5 - similarity) * 2)  # Scale to 0-1
+                analysis['risk_factors'].append(
+                    (f'behavioral_deviation_{int(risk_factor*100)}', risk_factor * 0.7)
+                )
         
         # Update instance state
         self.risk_score = analysis['overall_risk_score']
@@ -533,16 +669,72 @@ class BehavioralBiometrics:
         self.anomaly_scores = {k: v.get('anomaly_score', 0) 
                              for k, v in analysis.get('anomalies', {}).items()}
         
+        # Save session data
+        self._save_session_data(analysis)
+        
         return analysis
     
     def _analyze_inactivity(self) -> Dict[str, float]:
-        """Analyze inactivity periods during the session."""
-        # This is a simplified version - in practice, you'd track all activity timestamps
-        session_duration = time.time() - self.session_start
+        """Analyze inactivity periods during the session with enhanced metrics."""
+        now = time.time()
+        session_duration = now - self.session_start
+        
+        # Calculate activity ratio (time spent active vs inactive)
+        # This is a simplified version - in practice, track all activity timestamps
+        active_time = 0.0
+        
+        # Estimate active time based on interactions
+        key_events = len(self.keystroke_data['timestamps'])
+        mouse_events = len(self.mouse_data['movements'])
+        total_events = key_events + mouse_events
+        
+        # Estimate active time (very rough estimate)
+        if total_events > 0:
+            # Assume each event takes some time (key press, mouse move, etc.)
+            # This is a very rough estimate and should be replaced with actual timing data
+            avg_event_duration = 0.05  # 50ms per event
+            active_time = min(session_duration, total_events * avg_event_duration)
+        
+        activity_ratio = active_time / session_duration if session_duration > 0 else 0.0
+        
+        # Calculate burstiness (how clustered the activity is)
+        if len(self.keystroke_data['timestamps']) > 1:
+            key_intervals = np.diff(sorted(self.keystroke_data['timestamps']))
+            if len(key_intervals) > 0:
+                burstiness = (np.std(key_intervals) - np.mean(key_intervals)) / (np.std(key_intervals) + np.mean(key_intervals) + 1e-6)
+            else:
+                burstiness = 0.0
+        else:
+            burstiness = 0.0
+        
+        # Check for bot-like behavior (unnatural activity patterns)
+        is_anomalous = False
+        anomalies = []
+        
+        # Check for too consistent timing (metronome effect)
+        if len(self.keystroke_data['intervals']) > 5:
+            intervals = np.array(self.keystroke_data['intervals'])
+            cv = np.std(intervals) / (np.mean(intervals) + 1e-6)
+            if cv < 0.1:  # Very consistent timing
+                is_anomalous = True
+                anomalies.append('unnaturally_consistent_timing')
+        
+        # Check for bursty behavior (common in automation)
+        if burstiness > 0.7 and total_events > 20:
+            is_anomalous = True
+            anomalies.append('bursty_activity_pattern')
+        
         return {
             'total_session_duration': session_duration,
-            'last_activity_seconds_ago': time.time() - self.last_activity,
-            'activity_ratio': 0.8  # Placeholder - would calculate based on actual activity
+            'active_time': active_time,
+            'inactive_time': max(0, session_duration - active_time),
+            'activity_ratio': activity_ratio,
+            'last_activity_seconds_ago': now - self.last_activity,
+            'events_per_minute': total_events / (session_duration / 60) if session_duration > 0 else 0,
+            'burstiness': burstiness,
+            'is_anomalous': is_anomalous,
+            'anomalies': anomalies,
+            'confidence': min(0.9, total_events / 100)  # Confidence increases with more data
         }
     
     def _analyze_keystrokes(self) -> Dict[str, Any]:
@@ -837,6 +1029,64 @@ def _calculate_confidence(self, analysis: Dict) -> float:
         confidence_factors.append(min(1.0, analysis['session_duration'] / 120))
     
     return sum(confidence_factors) / max(1, len(confidence_factors)) if confidence_factors else 0.3
+
+def _analyze_typing_speed(self) -> Dict[str, Any]:
+        """Analyze typing speed and patterns.
+        
+        Returns:
+            Dictionary containing typing speed metrics:
+            - wpm: Words per minute
+            - error_rate: Percentage of backspaces relative to total keystrokes
+            - burstiness: Measure of how bursty the typing is (0-1)
+            - rhythm_score: Consistency of typing rhythm (0-1)
+        """
+        if not self.keystroke_data['timestamps'] or len(self.keystroke_data['timestamps']) < 2:
+            return {
+                'wpm': 0.0,
+                'error_rate': 0.0,
+                'burstiness': 0.0,
+                'rhythm_score': 0.0,
+                'confidence': 0.0
+            }
+            
+        # Calculate WPM (5 characters = 1 word)
+        total_chars = len([t for t in self.keystroke_data['key_codes'] 
+                          if t not in ['Backspace', 'Shift', 'Control', 'Alt', 'Meta', 'CapsLock']])
+        total_time_minutes = (self.keystroke_data['timestamps'][-1] - self.keystroke_data['timestamps'][0]) / 60
+        wpm = (total_chars / 5) / total_time_minutes if total_time_minutes > 0 else 0
+        
+        # Calculate error rate (backspaces / total keystrokes)
+        backspace_count = sum(1 for k in self.keystroke_data['key_codes'] if k == 'Backspace')
+        error_rate = backspace_count / len(self.keystroke_data['key_codes']) if self.keystroke_data['key_codes'] else 0
+        
+        # Calculate burstiness (how clustered the typing is)
+        intervals = np.diff(sorted(self.keystroke_data['timestamps']))
+        if len(intervals) > 1:
+            mean_interval = np.mean(intervals)
+            std_interval = np.std(intervals)
+            burstiness = (std_interval - mean_interval) / (std_interval + mean_interval) if (std_interval + mean_interval) > 0 else 0
+        else:
+            burstiness = 0.0
+        
+        # Calculate rhythm score (consistency of typing intervals)
+        if len(intervals) > 2:
+            # Calculate coefficient of variation of intervals
+            cv = np.std(intervals) / np.mean(intervals) if np.mean(intervals) > 0 else 0
+            # Invert so higher is more consistent (human-like)
+            rhythm_score = 1.0 / (1.0 + cv) if cv > 0 else 1.0
+        else:
+            rhythm_score = 0.0
+        
+        # Calculate confidence based on data sufficiency
+        confidence = min(1.0, len(self.keystroke_data['timestamps']) / 20)  # More keystrokes = higher confidence
+        
+        return {
+            'wpm': float(wpm),
+            'error_rate': float(error_rate),
+            'burstiness': float(burstiness),
+            'rhythm_score': float(rhythm_score),
+            'confidence': float(confidence)
+        }
 
 def _analyze_timing_patterns(self) -> Dict:
     """Analyze timing patterns in user interactions."""
