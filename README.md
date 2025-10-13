@@ -478,61 +478,116 @@ The system employs a multi-layered defense strategy:
 - Node.js 16+ (for frontend)
 - pip 21.0+
 
-### Backend Setup
+### Installation & Setup
 
-1. Create and activate virtual environment:
+#### 1. Clone the Repository
+```bash
+git clone <repository-url>
+cd Syntegrity
+```
+
+#### 2. Backend Setup
+
+1. **Create and activate virtual environment:**
    ```bash
    python -m venv .venv
    source .venv/bin/activate  # On Windows: .venv\Scripts\activate
    ```
 
-2. Install dependencies:
+2. **Install Python dependencies:**
    ```bash
    pip install -r requirements.txt
    ```
 
-3. Generate training data and train initial models:
-   ```bash
-   python scripts/generate_training_data.py
-   ```
-
-4. Start the backend server:
-   ```bash
-   python backend/app.py
-   ```
-
-## 🏃‍♂️ Quick Start
-
-### Running the Application
-
-1. **Start Backend**:
+3. **Create the fraud detection model:**
    ```bash
    cd backend
-   python app.py  # http://localhost:5000
+   python create_ensemble_model.py
    ```
 
-2. **Start Frontend** (in a new terminal):
+#### 3. Frontend Setup
+
+1. **Install Node.js dependencies:**
    ```bash
    cd frontend
    npm install
-   npm start  # http://localhost:3000
    ```
 
-3. **Run Tests**:
+## 🏃‍♂️ Running the Application
+
+### Method 1: Using Makefile (Recommended)
+
+1. **Start Backend** (in terminal 1):
    ```bash
-   # Unit tests
-   pytest backend/test_app.py -v
-   
-   # API tests (requires server running)
-   python backend/run_api_tests.py
+   make run-backend
    ```
+   The backend will start on `http://localhost:8002`
 
-### Using Docker (Recommended)
+2. **Start Frontend** (in terminal 2):
+   ```bash
+   make run-frontend
+   ```
+   The frontend will start on `http://localhost:3000`
+
+### Method 2: Manual Start
+
+1. **Start Backend** (in terminal 1):
+   ```bash
+   cd backend
+   python app.py
+   ```
+   ✅ Backend running on `http://localhost:8002`
+
+2. **Start Frontend** (in terminal 2):
+   ```bash
+   cd frontend
+   npm start
+   ```
+   ✅ Frontend running on `http://localhost:3000`
+
+### Method 3: Using Docker (Alternative)
 
 ```bash
 docker-compose up --build
 ```
-This will start both frontend and backend services with proper configuration.
+This will start both frontend and backend services automatically.
+
+## 🔧 Verification
+
+Once both services are running:
+
+1. **Check Backend Health:**
+   ```bash
+   curl http://localhost:8002/api/health
+   ```
+
+2. **Access Frontend:**
+   Open your browser to `http://localhost:3000`
+
+3. **Test the Application:**
+   - Fill out the fraud detection form
+   - Submit an application
+   - View real-time risk analysis
+
+## 🧪 Testing
+
+### Run Backend Tests
+```bash
+cd backend
+python test_app.py
+```
+
+### Run API Tests (requires backend running)
+```bash
+cd backend
+python run_api_tests.py
+```
+
+### Run Frontend Tests
+```bash
+cd frontend
+npm test
+```
 
 ### Docker (Recommended)
 
@@ -546,6 +601,70 @@ docker-compose up --build
 - `POST /api/validate-field` – simple real-time field validation
 - `POST /api/analyze-application` – fraud risk scoring for an application
 - `GET /api/get-test-identities` – sample test identities for demos
+
+## 🔧 Troubleshooting
+
+### Common Issues
+
+#### Backend Issues
+
+**1. `FEATURE_EXTRACTION_ERROR`**
+- **Cause:** Missing or corrupted model file
+- **Solution:** 
+  ```bash
+  cd backend
+  python create_ensemble_model.py
+  ```
+
+**2. `Port 8002 already in use`**
+- **Cause:** Another process is using the port
+- **Solution:**
+  ```bash
+  # Find and kill the process
+  lsof -ti:8002 | xargs kill -9
+  # Or use a different port
+  PORT=8003 python app.py
+  ```
+
+**3. `ModuleNotFoundError`**
+- **Cause:** Missing Python dependencies
+- **Solution:**
+  ```bash
+  pip install -r requirements.txt
+  ```
+
+#### Frontend Issues
+
+**1. `Proxy error: Could not proxy request`**
+- **Cause:** Backend server is not running
+- **Solution:** Make sure backend is running on port 8002
+  ```bash
+  cd backend && python app.py
+  ```
+
+**2. `npm install` fails**
+- **Cause:** Node.js version compatibility
+- **Solution:** Use Node.js 16+ or try:
+  ```bash
+  npm install --legacy-peer-deps
+  ```
+
+**3. Frontend won't start**
+- **Cause:** Port 3000 is in use
+- **Solution:**
+  ```bash
+  # Kill process on port 3000
+  lsof -ti:3000 | xargs kill -9
+  # Or start on different port
+  PORT=3001 npm start
+  ```
+
+### Development Tips
+
+- **Always start backend before frontend** to avoid proxy errors
+- **Check console logs** for detailed error messages
+- **Use browser dev tools** to inspect network requests
+- **Verify model file exists** at `models/model.joblib`
 
 ## 🔧 Model Management
 
@@ -612,6 +731,31 @@ For detailed API documentation, see [API_DOCS.md](docs/API_DOCS.md).
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 📋 Quick Reference
+
+### Essential Commands
+
+| Task | Command |
+|------|---------|
+| **Start Backend** | `cd backend && python app.py` |
+| **Start Frontend** | `cd frontend && npm start` |
+| **Create Model** | `cd backend && python create_ensemble_model.py` |
+| **Run Tests** | `cd backend && python test_app.py` |
+| **Install Backend Deps** | `pip install -r requirements.txt` |
+| **Install Frontend Deps** | `cd frontend && npm install` |
+| **Check Backend Health** | `curl http://localhost:8002/api/health` |
+| **Kill Port Process** | `lsof -ti:PORT | xargs kill -9` |
+
+### Default Ports
+- **Backend API:** `http://localhost:8002`
+- **Frontend App:** `http://localhost:3000`
+
+### Key Files
+- **Backend Entry:** `backend/app.py`
+- **Frontend Entry:** `frontend/src/App.jsx`
+- **Model File:** `models/model.joblib`
+- **Dependencies:** `requirements.txt`, `frontend/package.json`
 
 ## 🙏 Acknowledgments
 

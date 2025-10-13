@@ -14,22 +14,59 @@ import hashlib
 from typing import Optional, Dict, Any, List, Tuple, Union
 from collections import Counter
 
-# ML Imports
-import xgboost as xgb
-import lightgbm as lgb
-import tensorflow as tf
+# ML Imports - with fallbacks for missing libraries
+try:
+    import xgboost as xgb
+    HAS_XGB = True
+except ImportError:
+    HAS_XGB = False
+    print("Warning: XGBoost not available")
+
+try:
+    import lightgbm as lgb
+    HAS_LGB = True
+except ImportError:
+    HAS_LGB = False
+    print("Warning: LightGBM not available")
+
+try:
+    import tensorflow as tf
+    HAS_TF = True
+except ImportError:
+    HAS_TF = False
+    print("Warning: TensorFlow not available")
+
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import classification_report, roc_auc_score
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
-from sklearn.ensemble import VotingClassifier
-from imblearn.over_sampling import SMOTE
-from imblearn.pipeline import Pipeline as ImbPipeline
-from category_encoders import TargetEncoder
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
+
+try:
+    from imblearn.over_sampling import SMOTE
+    from imblearn.pipeline import Pipeline as ImbPipeline
+    HAS_IMBALANCED = True
+except ImportError:
+    HAS_IMBALANCED = False
+    print("Warning: imbalanced-learn not available")
+
+try:
+    from category_encoders import TargetEncoder
+    HAS_CATEGORY_ENCODERS = True
+except ImportError:
+    HAS_CATEGORY_ENCODERS = False
+    print("Warning: category-encoders not available")
 from flask import Flask
 from flask_cors import CORS
 import os
 from dotenv import load_dotenv
-from .biometrics.api import init_app as init_biometrics
+
+# Try to import biometrics module
+try:
+    from biometrics.api import init_app as init_biometrics
+    HAS_BIOMETRICS = True
+except ImportError:
+    HAS_BIOMETRICS = False
+    print("Warning: Biometrics module not available")
 
 
 # Import our identity database
@@ -52,11 +89,12 @@ MODEL_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "mode
 
 # Debug and port configuration
 DEBUG = os.environ.get('FLASK_DEBUG', 'true').lower() == 'true'
-PORT = int(os.environ.get('PORT', 5001))
+PORT = int(os.environ.get('PORT', 8002))
 
 class FraudDetectionEnsemble:
     def __init__(self):
         self.models = {
+            'rf': None,  # Random Forest as fallback
             'xgb': None,
             'lgb': None,
             'nn': None,
@@ -77,69 +115,66 @@ class FraudDetectionEnsemble:
         X_train_scaled = self.scaler.fit_transform(X_train)
         X_val_scaled = self.scaler.transform(X_val)
         
-        # Handle class imbalance with SMOTE
-        smote = SMOTE(random_state=42)
-        X_train_smote, y_train_smote = smote.fit_resample(X_train_scaled, y_train)
+        # Handle class imbalance with SMOTE if available
+        if HAS_IMBALANCED:
+            smote = SMOTE(random_state=42)
+            X_train_smote, y_train_smote = smote.fit_resample(X_train_scaled, y_train)
+        else:
+            X_train_smote, y_train_smote = X_train_scaled, y_train
         
-        # Train XGBoost
-        xgb_model = xgb.XGBClassifier(
-            n_estimators=200,
-            max_depth=5,
-            learning_rate=0.1,
-            subsample=0.8,
-            colsample_bytree=0.8,
-            random_state=42,
-            scale_pos_weight=sum(y==0)/sum(y==1)  # Handle class imbalance
-        )
-        xgb_model.fit(X_train_smote, y_train_smote)
-        
-        # Train LightGBM
-        lgb_model = lgb.LGBMClassifier(
-            n_estimators=200,
-            max_depth=5,
-            learning_rate=0.05,
-            subsample=0.8,
-            colsample_bytree=0.8,
+        # Train Random Forest (always available)
+        rf_model = RandomForestClassifier(
+            n_estimators=100,
+            max_depth=10,
             random_state=42,
             class_weight='balanced'
         )
-        lgb_model.fit(X_train_smote, y_train_smote)
+        rf_model.fit(X_train_smote, y_train_smote)
+        self.models['rf'] = rf_model
         
-        # Train Neural Network
-        nn_model = self._build_nn_model(X_train_smote.shape[1])
-        nn_model.fit(
-            X_train_smote, 
-            y_train_smote,
-            epochs=20,
-            batch_size=32,
-            validation_data=(X_val_scaled, y_val),
-            verbose=0
-        )
+        # Train XGBoost if available
+        if HAS_XGB:
+            xgb_model = xgb.XGBClassifier(
+                n_estimators=200,
+                max_depth=5,
+                learning_rate=0.1,
+                subsample=0.8,
+                colsample_bytree=0.8,
+                random_state=42,
+                scale_pos_weight=sum(y==0)/sum(y==1)  # Handle class imbalance
+            )
+            xgb_model.fit(X_train_smote, y_train_smote)
+            self.models['xgb'] = xgb_model
         
-        # Create ensemble
-        self.models['xgb'] = xgb_model
-        self.models['lgb'] = lgb_model
-        self.models['nn'] = nn_model
+        # Train LightGBM if available
+        if HAS_LGB:
+            lgb_model = lgb.LGBMClassifier(
+                n_estimators=200,
+                max_depth=5,
+                learning_rate=0.05,
+                subsample=0.8,
+                colsample_bytree=0.8,
+                random_state=42,
+                class_weight='balanced'
+            )
+            lgb_model.fit(X_train_smote, y_train_smote)
+            self.models['lgb'] = lgb_model
         
-        # Create voting classifier
-        voting_clf = VotingClassifier(
-            estimators=[
-                ('xgb', xgb_model),
-                ('lgb', lgb_model),
-                ('nn', self._create_sklearn_estimator(nn_model))
-            ],
-            voting='soft'
-        )
+        # Train Neural Network if available
+        if HAS_TF:
+            nn_model = self._build_nn_model(X_train_smote.shape[1])
+            nn_model.fit(
+                X_train_smote, 
+                y_train_smote,
+                epochs=20,
+                batch_size=32,
+                validation_data=(X_val_scaled, y_val),
+                verbose=0
+            )
+            self.models['nn'] = nn_model
         
-        # Fit voting classifier
-        voting_clf.fit(X_train_scaled, y_train)
-        self.models['voting'] = voting_clf
-        
-        # Calculate feature importances (average of XGBoost and LightGBM)
-        self.feature_importances_ = (
-            xgb_model.feature_importances_ + 
-            lgb_model.feature_importances_
-        ) / 2
+        # Use Random Forest feature importances as fallback
+        self.feature_importances_ = rf_model.feature_importances_
         
         return self
     
@@ -149,13 +184,37 @@ class FraudDetectionEnsemble:
         
         X_scaled = self.scaler.transform(X)
         
-        # Get predictions from all models
-        xgb_proba = self.models['xgb'].predict_proba(X_scaled)
-        lgb_proba = self.models['lgb'].predict_proba(X_scaled)
-        nn_proba = self.models['nn'].predict(X_scaled, verbose=0)
+        # Get predictions from available models
+        predictions = []
+        
+        # Random Forest (always available)
+        if self.models['rf'] is not None:
+            rf_proba = self.models['rf'].predict_proba(X_scaled)
+            predictions.append(rf_proba)
+        
+        # XGBoost if available
+        if self.models['xgb'] is not None:
+            xgb_proba = self.models['xgb'].predict_proba(X_scaled)
+            predictions.append(xgb_proba)
+        
+        # LightGBM if available
+        if self.models['lgb'] is not None:
+            lgb_proba = self.models['lgb'].predict_proba(X_scaled)
+            predictions.append(lgb_proba)
+        
+        # Neural Network if available
+        if self.models['nn'] is not None:
+            nn_proba = self.models['nn'].predict(X_scaled, verbose=0)
+            # Convert to proper format
+            nn_proba_formatted = np.column_stack((1 - nn_proba, nn_proba))
+            predictions.append(nn_proba_formatted)
         
         # Average the predictions
-        avg_proba = (xgb_proba + lgb_proba + nn_proba) / 3
+        if predictions:
+            avg_proba = np.mean(predictions, axis=0)
+        else:
+            # Fallback if no models available
+            avg_proba = np.array([[0.5, 0.5]])
         
         return avg_proba
     
@@ -231,9 +290,18 @@ class FraudFeatureExtractor:
         """Extract 50+ features for fraud detection"""
         features = []
         
+        # Helper function to safely convert to float
+        def safe_float(value, default=0.0):
+            if value is None or value == '':
+                return default
+            try:
+                return float(value)
+            except (ValueError, TypeError):
+                return default
+        
         # 1. Basic application features
-        amount = float(data.get('application_amount', 0))
-        income = float(data.get('income', 0)) if data.get('income') else 5000
+        amount = safe_float(data.get('application_amount'), 0)
+        income = safe_float(data.get('income'), 50000)  # Default income
         age = self._calculate_age(data.get('dob'))
         
         # 2. Identity verification features
@@ -276,8 +344,8 @@ class FraudFeatureExtractor:
             amount,                                   # 0: Application amount
             income,                                   # 1: Income
             age,                                      # 2: Age
-            float(data.get('num_prior_frauds', 0)),   # 3: Prior frauds
-            float(data.get('ip_risk_score', 0.5)),    # 4: IP risk score
+            safe_float(data.get('num_prior_frauds'), 0),   # 3: Prior frauds
+            safe_float(data.get('ip_risk_score'), 0.5),    # 4: IP risk score
             amount / max(income, 1),                 # 5: Amount to income ratio
             np.log1p(amount),                        # 6: Log of amount
             np.log1p(income),                        # 7: Log of income
@@ -290,10 +358,10 @@ class FraudFeatureExtractor:
             float(not phone_ssn_check['match']),     # 12: Phone-SSN mismatch
             float(temp_email_check['is_temp']),      # 13: Temp email
             float(velocity_check['is_high_velocity']), # 14: High velocity
-            float(ssn_name_check.get('confidence', 0)), # 15: SSN-Name confidence
-            float(email_ssn_check.get('confidence', 0)), # 16: Email-SSN confidence
-            float(phone_ssn_check.get('confidence', 0)), # 17: Phone-SSN confidence
-            float(velocity_check.get('recent_apps', 0)), # 18: Recent applications
+            safe_float(ssn_name_check.get('confidence'), 0), # 15: SSN-Name confidence
+            safe_float(email_ssn_check.get('confidence'), 0), # 16: Email-SSN confidence
+            safe_float(phone_ssn_check.get('confidence'), 0), # 17: Phone-SSN confidence
+            safe_float(velocity_check.get('recent_apps'), 0), # 18: Recent applications
             float('@' in email),                    # 19: Has @ in email
             
             # Email features (10)
@@ -326,15 +394,15 @@ class FraudFeatureExtractor:
             len(address.split()),                   # 40: Word count in address
             float('po box' in address or 'p.o. box' in address), # 41: PO Box
             float(any(word in address for word in ['apt', 'unit', '#'])), # 42: Has unit
-            float(city and state and zipcode),      # 43: Complete address
-            float(len(zipcode) == 5 and zipcode.isdigit()), # 44: Valid ZIP
+            float(bool(city and state and zipcode)),      # 43: Complete address
+            float(len(zipcode) == 5 and zipcode.isdigit() if zipcode else False), # 44: Valid ZIP
             
             # IP address features (5)
-            float(ip.count('.') == 3),              # 45: Valid IP format
-            float(ip.startswith(('192.168.', '10.', '172.16.'))), # 46: Private IP
-            float(ip.startswith(('2001:', '2601:'))), # 47: IPv6
-            float(ip in ['127.0.0.1', '::1']),      # 48: Localhost
-            float(sum(int(x) for x in ip.split('.') if x.isdigit())), # 49: IP sum
+            float(ip.count('.') == 3 if ip else False),              # 45: Valid IP format
+            float(ip.startswith(('192.168.', '10.', '172.16.')) if ip else False), # 46: Private IP
+            float(ip.startswith(('2001:', '2601:')) if ip else False), # 47: IPv6
+            float(ip in ['127.0.0.1', '::1'] if ip else False),      # 48: Localhost
+            safe_float(sum(int(x) for x in ip.split('.') if x.isdigit()) if ip else 0), # 49: IP sum
             
             # Additional features (5)
             float(len(first_name) < 2 or len(last_name) < 2), # 50: Short name
@@ -344,10 +412,23 @@ class FraudFeatureExtractor:
             float(age < 18 or age > 100)            # 54: Unrealistic age
         ]
         
-        # Ensure we have exactly 50 features (can be adjusted as needed)
-        return np.array([features[:50]])
-        
-        return np.array([features[:50]])  # Ensure exactly 50 features
+        # Ensure we have exactly 50 features and handle any remaining issues
+        try:
+            # Pad with zeros if we have fewer than 50 features
+            while len(features) < 50:
+                features.append(0.0)
+            
+            # Convert to numpy array and ensure all values are finite
+            feature_array = np.array(features[:50], dtype=np.float64)
+            
+            # Replace any NaN or infinite values with 0
+            feature_array = np.nan_to_num(feature_array, nan=0.0, posinf=0.0, neginf=0.0)
+            
+            return feature_array.reshape(1, -1)
+        except Exception as e:
+            # If all else fails, return a default feature vector
+            print(f"Warning: Feature extraction fallback used due to error: {e}")
+            return np.zeros((1, 50), dtype=np.float64)
     
     def _calculate_age(self, dob_str: str) -> float:
         """Calculate age from date of birth string (YYYY-MM-DD)"""
@@ -394,8 +475,8 @@ class EnsembleFraudDetector:
         if validation_error:
             return {
                 "decision": "REJECT",
-                "risk_score": 100.0,
-                "confidence": 100.0,
+                "risk_score": 1.0,
+                "confidence": 1.0,
                 "fraud_type": "INCOMPLETE_APPLICATION",
                 "recommendation": "Application rejected - Missing required information",
                 "action_required": "Please complete all required fields",
@@ -403,7 +484,7 @@ class EnsembleFraudDetector:
                     "type": "CRITICAL",
                     "category": "Validation Error",
                     "message": validation_error["message"],
-                    "risk_score": 100,
+                    "risk_score": 1.0,
                     "fraud_type": "INCOMPLETE_APPLICATION"
                 }],
                 "model_scores": {},
@@ -428,10 +509,10 @@ class EnsembleFraudDetector:
         try:
             # Get probability of fraud (class 1)
             proba = self.model.predict_proba(features)[0][1]
-            risk_score = float(proba * 100)  # Convert to percentage
+            risk_score = float(proba)  # Keep as decimal (0-1) for frontend
         except Exception as e:
             print(f"Prediction error: {e}")
-            risk_score = 50.0  # Default risk on error
+            risk_score = 0.50  # Default risk on error
         
         # 4. Generate fraud indicators
         fraud_indicators = self._generate_fraud_indicators(data, features[0])
@@ -451,7 +532,7 @@ class EnsembleFraudDetector:
         response = {
             "decision": decision,
             "risk_score": risk_score,
-            "confidence": min(100.0, max(0.0, risk_score * 1.1)),  # Simple confidence calc
+            "confidence": min(1.0, max(0.0, risk_score * 1.1)),  # Simple confidence calc
             "fraud_type": fraud_type,
             "recommendation": recommendation,
             "action_required": action_required,
@@ -484,7 +565,7 @@ class EnsembleFraudDetector:
                 "type": "CRITICAL",
                 "category": "Identity Mismatch",
                 "message": ssn_name_check.get('message', 'SSN-Name mismatch'),
-                "risk_score": 90,
+                "risk_score": 0.90,
                 "fraud_type": "SYNTHETIC_IDENTITY"
             })
         
@@ -498,7 +579,7 @@ class EnsembleFraudDetector:
                 "type": "HIGH",
                 "category": "Email Mismatch",
                 "message": email_ssn_check.get('message', 'Email does not match SSN'),
-                "risk_score": 80,
+                "risk_score": 0.80,
                 "fraud_type": "FRANKENSTEIN_FRAUD"
             })
         
@@ -512,7 +593,7 @@ class EnsembleFraudDetector:
                 "type": "HIGH",
                 "category": "Phone Mismatch",
                 "message": phone_ssn_check.get('message', 'Phone does not match SSN'),
-                "risk_score": 75,
+                "risk_score": 0.75,
                 "fraud_type": "FRANKENSTEIN_FRAUD"
             })
         
@@ -523,7 +604,7 @@ class EnsembleFraudDetector:
                 "type": "MEDIUM",
                 "category": "Temporary Email",
                 "message": temp_email_check.get('message', 'Temporary email detected'),
-                "risk_score": 60,
+                "risk_score": 0.60,
                 "fraud_type": "SYNTHETIC_IDENTITY"
             })
         
@@ -536,7 +617,7 @@ class EnsembleFraudDetector:
                 "type": "HIGH",
                 "category": "Suspicious Activity",
                 "message": velocity_check.get('message', 'High application velocity detected'),
-                "risk_score": 85,
+                "risk_score": 0.85,
                 "fraud_type": "VELOCITY_FRAUD"
             })
         
@@ -546,7 +627,7 @@ class EnsembleFraudDetector:
                 "type": "HIGH",
                 "category": "Prior Fraud",
                 "message": f"User has {int(features[3])} prior fraud cases",
-                "risk_score": min(90, 70 + int(features[3]) * 10),
+                "risk_score": min(0.90, 0.70 + int(features[3]) * 0.10),
                 "fraud_type": "PRIOR_FRAUD"
             })
         
@@ -555,7 +636,7 @@ class EnsembleFraudDetector:
                 "type": "HIGH",
                 "category": "Suspicious IP",
                 "message": "High risk IP address detected",
-                "risk_score": 80,
+                "risk_score": 0.80,
                 "fraud_type": "SUSPICIOUS_IP"
             })
         
@@ -563,13 +644,13 @@ class EnsembleFraudDetector:
     
     def _make_decision(self, risk_score: float, indicators: List[dict]) -> tuple:
         """Make decision based on risk score and indicators"""
-        if risk_score >= 85 or any(i.get('type') == 'CRITICAL' for i in indicators):
+        if risk_score >= 0.85 or any(i.get('type') == 'CRITICAL' for i in indicators):
             return (
                 "DECLINE",
                 "Application declined - High fraud risk detected",
                 "No further action required"
             )
-        elif risk_score >= 60 or any(i.get('type') == 'HIGH' for i in indicators):
+        elif risk_score >= 0.60 or any(i.get('type') == 'HIGH' for i in indicators):
             return (
                 "REVIEW",
                 "Manual review recommended",
@@ -765,11 +846,17 @@ def analyze_application():
     try:
         data = request.get_json(force=True) or {}
         
+        # Debug: Log the incoming data
+        print(f"DEBUG: Received application data: {data}")
+        
         # Log the application
         identity_db.log_application(data)
         
         # Get fraud analysis
         result = fraud_detector.detect_fraud(data)
+        
+        # Debug: Log the result
+        print(f"DEBUG: Analysis result - Risk: {result['risk_score']*100:.1f}%")
         
         return jsonify(result)
     
@@ -920,70 +1007,254 @@ def generate_test_identity(identity_type: str) -> dict:
 
 @app.route('/api/get-test-identities', methods=['GET'])
 def get_test_identities():
-    """Get test identities for demo purposes
+    """Get comprehensive test identities for demo purposes"""
     
-    Returns:
-        JSON response with test identities in three categories:
-        - legitimate: Real-looking identities that should pass validation
-        - synthetic_identity: Clearly fake identities with suspicious patterns
-        - frankenstein_fraud: Mixed identity elements that might indicate fraud
-    """
-    # Generate multiple examples of each type
-    legitimate_examples = [generate_test_identity('legitimate') for _ in range(3)]
-    synthetic_examples = [generate_test_identity('synthetic_identity') for _ in range(2)]
-    frankenstein_examples = [generate_test_identity('frankenstein_fraud') for _ in range(2)]
+    # Legitimate identities (should score 0-30% risk)
+    legitimate_identities = [
+        {
+            "name": "John Smith - Perfect Credit Profile",
+            "first_name": "John",
+            "last_name": "Smith", 
+            "ssn": "123-45-6789",
+            "email": "john.smith@gmail.com",
+            "phone": "415-555-0123",
+            "address": "123 Main Street, San Francisco, CA 94102",
+            "dob": "1985-03-15",
+            "application_amount": "5000",
+            "income": "75000",
+            "ip_address": "192.168.1.100",
+            "expected_risk": "Very Low (0-10%)",
+            "description": "Established identity with consistent information"
+        },
+        {
+            "name": "Sarah Johnson - Young Professional",
+            "first_name": "Sarah",
+            "last_name": "Johnson",
+            "ssn": "234-56-7890", 
+            "email": "sarah.johnson@yahoo.com",
+            "phone": "213-555-0234",
+            "address": "456 Oak Avenue, Los Angeles, CA 90001",
+            "dob": "1992-07-22",
+            "application_amount": "3000",
+            "income": "55000",
+            "ip_address": "10.0.1.50",
+            "expected_risk": "Low (5-15%)",
+            "description": "Young professional with good income-to-debt ratio"
+        },
+        {
+            "name": "Michael Brown - Established Customer",
+            "first_name": "Michael",
+            "last_name": "Brown",
+            "ssn": "345-67-8901",
+            "email": "mike.brown@hotmail.com", 
+            "phone": "312-555-0345",
+            "address": "789 Pine Street, Chicago, IL 60601",
+            "dob": "1978-12-10",
+            "application_amount": "7500",
+            "income": "85000",
+            "ip_address": "172.16.0.25",
+            "expected_risk": "Very Low (0-5%)",
+            "description": "Mature applicant with strong financial profile"
+        },
+        {
+            "name": "Emily Davis - First Time Applicant",
+            "first_name": "Emily",
+            "last_name": "Davis",
+            "ssn": "456-78-9012",
+            "email": "emily.davis@outlook.com",
+            "phone": "555-987-6543",
+            "address": "321 Elm Drive, Austin, TX 78701",
+            "dob": "1995-06-18",
+            "application_amount": "2500",
+            "income": "45000",
+            "ip_address": "192.168.0.150",
+            "expected_risk": "Low (10-20%)",
+            "description": "New applicant with reasonable request"
+        }
+    ]
+    
+    # Synthetic/Fraudulent identities (should score 70-100% risk)
+    # Note: All fields must pass frontend validation while still being obviously fraudulent
+    synthetic_identities = [
+        {
+            "name": "Fake User - Temp Email Fraud",
+            "first_name": "Fake",
+            "last_name": "User",
+            "ssn": "987-65-4321",  # Valid format but suspicious pattern
+            "email": "temp123@tempmail.com",  # Temporary email (fraud indicator)
+            "phone": "555-000-1234",  # Valid format but suspicious pattern
+            "address": "PO Box 999, Nowhere, NV 89000",
+            "dob": "2004-01-01",  # Young but valid age (20 years old)
+            "application_amount": "50000",
+            "income": "25000",  # High debt-to-income ratio
+            "ip_address": "127.0.0.1",  # Localhost (fraud indicator)
+            "expected_risk": "Very High (95-100%)",
+            "description": "Temporary email, localhost IP, high debt-to-income ratio"
+        },
+        {
+            "name": "Test Person - Synthetic Identity",
+            "first_name": "Test",
+            "last_name": "Person",
+            "ssn": "111-22-3333",  # Valid format but obvious pattern
+            "email": "throwaway@guerrillamail.com",  # Temporary email service
+            "phone": "123-456-7890",  # Sequential pattern
+            "address": "123 Fake Street, Test City, FL 12345",
+            "dob": "1950-01-01",  # Valid but old (74 years old)
+            "application_amount": "75000",
+            "income": "30000",  # Poor debt-to-income ratio
+            "ip_address": "203.0.113.1",  # Test IP range
+            "expected_risk": "Very High (90-100%)",
+            "description": "Sequential phone, temp email, poor income ratio"
+        },
+        {
+            "name": "Scammer Bot - Automated Fraud",
+            "first_name": "Bot",
+            "last_name": "Scammer",
+            "ssn": "555-55-5555",  # Valid format but repetitive
+            "email": "fraud@mailinator.com",  # Known temp email service
+            "phone": "888-888-8888",  # Valid format but repetitive
+            "address": "1 Fraud Lane, Scam City, CA 90000",
+            "dob": "2003-12-25",  # Valid but young (20-21 years old)
+            "application_amount": "99999",
+            "income": "10000",  # Extremely poor ratio
+            "ip_address": "198.51.100.1",  # Test IP range
+            "expected_risk": "Maximum (100%)",
+            "description": "Repetitive patterns, temp email, unrealistic loan amount"
+        },
+        {
+            "name": "John Fraud - Identity Theft",
+            "first_name": "John",
+            "last_name": "Fraud",
+            "ssn": "777-77-7777",  # Valid format but suspicious
+            "email": "stolen@10minutemail.com",  # Temp email service
+            "phone": "999-999-9999",  # Valid format but suspicious
+            "address": "P.O. Box 1, Scam City, CA 90210",
+            "dob": "2002-12-25",  # Valid but young (21-22 years old)
+            "application_amount": "88888",
+            "income": "15000",  # Poor ratio
+            "ip_address": "203.0.113.100",  # Test IP range
+            "expected_risk": "Very High (85-95%)",
+            "description": "Repetitive SSN/phone, temp email, suspicious address"
+        },
+        {
+            "name": "Anonymous Hacker - Suspicious Pattern",
+            "first_name": "Anonymous",
+            "last_name": "Hacker",
+            "ssn": "123-45-6789",  # Common test SSN pattern
+            "email": "hack@throwaway.email",  # Suspicious domain
+            "phone": "555-123-4567",  # Valid format
+            "address": "Dark Web Street, Hidden City, TX 75000",
+            "dob": "1995-04-01",  # Valid age (29 years old)
+            "application_amount": "77777",
+            "income": "20000",  # Poor ratio but not impossible
+            "ip_address": "198.51.100.200",  # Test IP range
+            "expected_risk": "Very High (90-100%)",
+            "description": "Suspicious names, throwaway email, dark web references"
+        }
+    ]
+    
+    # Medium risk identities (should score 30-70% risk)
+    medium_risk_identities = [
+        {
+            "name": "Jane Suspicious - Mixed Signals",
+            "first_name": "Jane",
+            "last_name": "Suspicious",
+            "ssn": "567-89-0123",
+            "email": "jane123@example.com",
+            "phone": "555-000-1234",
+            "address": "999 Unknown Ave, Somewhere, NY 10001",
+            "dob": "1980-05-15",
+            "application_amount": "25000",
+            "income": "40000",
+            "ip_address": "10.0.0.1",
+            "expected_risk": "Medium (40-60%)",
+            "description": "High loan amount relative to income, some suspicious patterns"
+        },
+        {
+            "name": "Bob Risky - Velocity Concern",
+            "first_name": "Bob",
+            "last_name": "Risky", 
+            "ssn": "678-90-1234",
+            "email": "bob.risky@gmail.com",
+            "phone": "999-888-7777",
+            "address": "456 Risk Street, Danger, TX 75001",
+            "dob": "1970-11-30",
+            "application_amount": "15000",
+            "income": "35000",
+            "ip_address": "127.0.0.1",
+            "expected_risk": "Medium (50-70%)",
+            "description": "Localhost IP, high amount-to-income ratio"
+        },
+        {
+            "name": "Alice Questionable - New Email Pattern",
+            "first_name": "Alice",
+            "last_name": "Questionable",
+            "ssn": "789-01-2345",
+            "email": "alice.q.2024@newdomain.xyz",
+            "phone": "555-123-9999",
+            "address": "789 Maybe Street, Uncertain, WA 98001",
+            "dob": "1988-02-29",
+            "application_amount": "12000",
+            "income": "48000",
+            "ip_address": "172.16.1.100",
+            "expected_risk": "Medium (30-50%)",
+            "description": "Unusual email domain, some inconsistencies"
+        }
+    ]
     
     return jsonify({
         "status": "success",
         "data": {
-            "legitimate": legitimate_examples,
-            "synthetic_identity": synthetic_examples,
-            "frankenstein_fraud": frankenstein_examples
+            "legitimate": legitimate_identities,
+            "synthetic_fraud": synthetic_identities,
+            "medium_risk": medium_risk_identities
         },
         "metadata": {
-            "count": {
-                "legitimate": len(legitimate_examples),
-                "synthetic_identity": len(synthetic_examples),
-                "frankenstein_fraud": len(frankenstein_examples)
+            "total_identities": len(legitimate_identities) + len(synthetic_identities) + len(medium_risk_identities),
+            "categories": {
+                "legitimate": len(legitimate_identities),
+                "synthetic_fraud": len(synthetic_identities), 
+                "medium_risk": len(medium_risk_identities)
             },
-            "generated_at": datetime.utcnow().isoformat() + "Z"
+            "generated_at": datetime.utcnow().isoformat() + "Z",
+            "usage_note": "These are test identities for demonstration purposes only. Do not use real SSNs or personal information."
         }
     })
 
-def create_app():
-    app = Flask(__name__)
-    
-    # Load environment variables
-    load_dotenv()
-    
-    # Configuration
-    app.config.update(
-        SECRET_KEY=os.getenv('SECRET_KEY', 'dev-key-please-change'),
-        MAX_CONTENT_LENGTH=16 * 1024 * 1024,  # 16MB max upload
-        JSON_SORT_KEYS=False
-    )
-    
-    # Enable CORS
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
-    
-    # Initialize blueprints
-    from .routes import bp as main_bp
-    app.register_blueprint(main_bp)
-    
-    # Initialize biometrics
-    init_biometrics(app)
-    
-    # Error handlers
-    @app.errorhandler(404)
-    def not_found(error):
-        return jsonify({'error': 'Not found'}), 404
-    
-    @app.errorhandler(500)
-    def server_error(error):
-        return jsonify({'error': 'Internal server error'}), 500
-    
-    return app
+# Load environment variables
+load_dotenv()
+
+# Configuration
+app.config.update(
+    SECRET_KEY=os.getenv('SECRET_KEY', 'dev-key-please-change'),
+    MAX_CONTENT_LENGTH=16 * 1024 * 1024,  # 16MB max upload
+    JSON_SORT_KEYS=False
+)
+
+# Initialize biometrics if available
+if HAS_BIOMETRICS:
+    try:
+        init_biometrics(app)
+    except Exception as e:
+        print(f"Warning: Could not initialize biometrics: {e}")
+
+# Error handlers
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({'error': 'Not found'}), 404
+
+@app.errorhandler(500)
+def server_error(error):
+    return jsonify({'error': 'Internal server error'}), 500
 
 if __name__ == '__main__':
-    app = create_app()
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    print("Starting Syntegrity Fraud Detection API...")
+    print(f"Available models: Random Forest")
+    if HAS_XGB:
+        print("  - XGBoost")
+    if HAS_LGB:
+        print("  - LightGBM") 
+    if HAS_TF:
+        print("  - TensorFlow")
+    print(f"Server starting on http://localhost:{PORT}")
+    app.run(debug=DEBUG, host='0.0.0.0', port=PORT)

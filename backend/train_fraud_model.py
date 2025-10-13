@@ -6,7 +6,7 @@ import numpy as np
 from datetime import datetime, timedelta
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import classification_report
-from .biometrics.models import FraudDetectionModel
+from biometrics.models import FraudDetectionModel
 
 def load_training_data(data_dir='data/behavioral'):
     """Load and prepare training data from stored sessions."""
