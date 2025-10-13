@@ -1,29 +1,45 @@
 version: "3.9"
 services:
   backend:
-    build: ./backend
-    container_name: fraud-backend
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: syntegrity-backend
     ports:
-      - "5000:5000"
+      - "8002:8002"
     environment:
       - FLASK_ENV=production
-      - SECRET_KEY=${SECRET_KEY:-dev-secret}
-      - CORS_ORIGINS=http://localhost:3000
+      - FLASK_DEBUG=false
+      - PORT=8002
+      - SECRET_KEY=${SECRET_KEY:-syntegrity-dev-secret-key}
+      - CORS_ORIGINS=http://localhost:3000,http://frontend:80
     volumes:
       - ./models:/app/models
+      - ./data:/app/data
     networks:
-      - fraudnet
+      - syntegrity-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   frontend:
-    build: ./frontend
-    container_name: fraud-frontend
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: syntegrity-frontend
     ports:
       - "3000:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    environment:
+      - REACT_APP_API_URL=http://localhost:8002
     networks:
-      - fraudnet
+      - syntegrity-net
 
 networks:
-  fraudnet:
+  syntegrity-net:
     driver: bridge
