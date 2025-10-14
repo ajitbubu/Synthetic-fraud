@@ -545,12 +545,56 @@ cd Syntegrity
    ```
    ✅ Frontend running on `http://localhost:3000`
 
-### Method 3: Using Docker (Alternative)
+### Method 3: Using Docker (Recommended)
 
+#### Quick Start with Docker
 ```bash
-docker-compose up --build
+# Start all services
+docker-compose up -d
+
+# Or use the deployment script
+./docker-deploy.sh up
 ```
-This will start both frontend and backend services automatically.
+
+#### Container Information
+When running with Docker, the following containers will be created:
+
+| Container Name | Service | Port | Status | Image |
+|----------------|---------|------|--------|-------|
+| `syntegrity-backend` | Backend API | 8002 | ✅ Running | `syntegrity-backend:latest` |
+| `syntegrity-frontend` | Frontend Web | 3000 | ✅ Running | `syntegrity-frontend:latest` |
+
+#### Docker Management Commands
+```bash
+# Check container status
+docker-compose ps
+
+# View logs
+docker logs syntegrity-backend
+docker logs syntegrity-frontend
+
+# Follow logs in real-time
+docker logs -f syntegrity-backend
+
+# Stop containers
+docker-compose down
+
+# Restart containers
+docker-compose restart
+
+# Access container shell
+docker exec -it syntegrity-backend /bin/bash
+docker exec -it syntegrity-frontend /bin/sh
+```
+
+#### Health Checks
+```bash
+# Backend health check
+curl http://localhost:8002/api/health
+
+# Container health status
+docker inspect syntegrity-backend --format='{{.State.Health.Status}}'
+```
 
 ## 🔧 Verification
 
@@ -589,10 +633,61 @@ cd frontend
 npm test
 ```
 
-### Docker (Recommended)
+## 🐳 Docker Deployment
+
+### Quick Docker Setup
 
 ```bash
-docker-compose up --build
+# Clone and start
+git clone <repository-url>
+cd Syntegrity
+docker-compose up -d
+```
+
+### Container Architecture
+
+The application runs in two main containers:
+
+#### Backend Container (`syntegrity-backend`)
+- **Image**: `syntegrity-backend:latest`
+- **Port**: 8002
+- **Health Check**: `/api/health`
+- **Resources**: 2GB RAM limit, 1 CPU limit
+- **Volumes**: 
+  - `./models:/app/models` (ML models)
+  - `./data:/app/data` (training data)
+  - `backend_logs:/app/logs` (application logs)
+
+#### Frontend Container (`syntegrity-frontend`)
+- **Image**: `syntegrity-frontend:latest`
+- **Port**: 3000 (mapped to 80 inside container)
+- **Web Server**: Nginx
+- **Resources**: 512MB RAM limit, 0.5 CPU limit
+
+### Docker Hub Images
+
+Pre-built images are available on Docker Hub:
+- **Backend**: `ajitbubu/syntegrity-backend:latest`
+- **Frontend**: `ajitbubu/syntegrity-frontend:latest`
+
+### Environment Configuration
+
+Create a `.env` file for custom configuration:
+```bash
+# Copy the example environment file
+cp .env.example .env
+
+# Edit with your settings
+BACKEND_PORT=8002
+FRONTEND_PORT=3000
+SECRET_KEY=your-secret-key
+```
+
+### Production Deployment
+
+For production, use the production compose file:
+```bash
+docker-compose -f docker-compose.prod.yml up -d
 ```
 
 ### Endpoints
@@ -659,12 +754,54 @@ docker-compose up --build
   PORT=3001 npm start
   ```
 
+#### Docker Issues
+
+**1. Container not found: `syntegrity-backend`**
+- **Cause:** Containers not started with docker-compose
+- **Solution:**
+  ```bash
+  docker-compose up -d
+  # Or use deployment script
+  ./docker-deploy.sh up
+  ```
+
+**2. `docker-compose` command not found**
+- **Cause:** Docker Compose not installed
+- **Solution:** Install Docker Desktop or Docker Compose CLI
+
+**3. Container keeps restarting**
+- **Cause:** Application error or missing dependencies
+- **Solution:**
+  ```bash
+  # Check container logs
+  docker logs syntegrity-backend
+  docker logs syntegrity-frontend
+  
+  # Rebuild containers
+  docker-compose up --build
+  ```
+
+**4. Port conflicts in Docker**
+- **Cause:** Host ports already in use
+- **Solution:**
+  ```bash
+  # Change ports in .env file
+  BACKEND_PORT=8003
+  FRONTEND_PORT=3001
+  
+  # Or stop conflicting services
+  docker ps  # Find conflicting containers
+  docker stop <container-name>
+  ```
+
 ### Development Tips
 
 - **Always start backend before frontend** to avoid proxy errors
 - **Check console logs** for detailed error messages
 - **Use browser dev tools** to inspect network requests
 - **Verify model file exists** at `models/model.joblib`
+- **Use Docker for consistent environment** across different machines
+- **Check container health** with `docker-compose ps`
 
 ## 🔧 Model Management
 
@@ -736,10 +873,34 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ### Essential Commands
 
+| Task | Local Development | Docker |
+|------|-------------------|--------|
+| **Start Backend** | `cd backend && python app.py` | `docker-compose up -d` |
+| **Start Frontend** | `cd frontend && npm start` | `./docker-deploy.sh up` |
+| **View Logs** | Check terminal output | `docker logs syntegrity-backend` |
+| **Stop Services** | `Ctrl+C` | `docker-compose down` |
+| **Restart Services** | Restart terminals | `docker-compose restart` |
+| **Check Status** | Check terminal/browser | `docker-compose ps` |
+
+### Container Management
+
 | Task | Command |
 |------|---------|
-| **Start Backend** | `cd backend && python app.py` |
-| **Start Frontend** | `cd frontend && npm start` |
+| **Start All Containers** | `docker-compose up -d` |
+| **Stop All Containers** | `docker-compose down` |
+| **View Container Status** | `docker-compose ps` |
+| **View Backend Logs** | `docker logs syntegrity-backend` |
+| **View Frontend Logs** | `docker logs syntegrity-frontend` |
+| **Follow Logs** | `docker logs -f syntegrity-backend` |
+| **Access Backend Shell** | `docker exec -it syntegrity-backend /bin/bash` |
+| **Access Frontend Shell** | `docker exec -it syntegrity-frontend /bin/sh` |
+| **Rebuild Containers** | `docker-compose up --build` |
+| **Clean Everything** | `./docker-deploy.sh clean` |
+
+### Development Commands
+
+| Task | Command |
+|------|---------|
 | **Create Model** | `cd backend && python create_ensemble_model.py` |
 | **Run Tests** | `cd backend && python test_app.py` |
 | **Install Backend Deps** | `pip install -r requirements.txt` |
@@ -747,14 +908,22 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 | **Check Backend Health** | `curl http://localhost:8002/api/health` |
 | **Kill Port Process** | `lsof -ti:PORT | xargs kill -9` |
 
-### Default Ports
+### Default Ports & Access
 - **Backend API:** `http://localhost:8002`
 - **Frontend App:** `http://localhost:3000`
+- **Health Check:** `http://localhost:8002/api/health`
+
+### Container Names
+- **Backend Container:** `syntegrity-backend`
+- **Frontend Container:** `syntegrity-frontend`
+- **Network:** `syntegrity-network`
 
 ### Key Files
 - **Backend Entry:** `backend/app.py`
 - **Frontend Entry:** `frontend/src/App.jsx`
 - **Model File:** `models/model.joblib`
+- **Docker Compose:** `docker-compose.yml`
+- **Environment:** `.env` (copy from `.env.example`)
 - **Dependencies:** `requirements.txt`, `frontend/package.json`
 
 ## 🙏 Acknowledgments
