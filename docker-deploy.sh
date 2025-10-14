@@ -45,7 +45,7 @@ fi
 
 # Function to show usage
 show_usage() {
-    echo "Usage: $0 [COMMAND]"
+    echo "Usage: $0 [COMMAND] [ENVIRONMENT]"
     echo ""
     echo "Commands:"
     echo "  build     Build Docker images"
@@ -56,10 +56,15 @@ show_usage() {
     echo "  clean     Clean up Docker resources"
     echo "  status    Show container status"
     echo ""
+    echo "Environments:"
+    echo "  dev       Development mode (default)"
+    echo "  prod      Production mode"
+    echo ""
     echo "Examples:"
-    echo "  $0 build     # Build images"
-    echo "  $0 up        # Start application"
-    echo "  $0 logs      # View logs"
+    echo "  $0 up dev        # Start in development mode"
+    echo "  $0 up prod       # Start in production mode"
+    echo "  $0 build         # Build images"
+    echo "  $0 logs          # View logs"
 }
 
 # Parse command line arguments
@@ -73,25 +78,39 @@ case $COMMAND in
         ;;
     
     "up")
-        print_status "Starting Syntegrity Fraud Detection System..."
+        ENVIRONMENT=${2:-dev}
+        print_status "Starting Syntegrity Fraud Detection System (${ENVIRONMENT} mode)..."
         
         # Create models directory if it doesn't exist
         mkdir -p models data
         
+        # Choose compose file based on environment
+        case $ENVIRONMENT in
+            "dev"|"development")
+                COMPOSE_FILE="docker-compose.yml -f docker-compose.dev.yml"
+                ;;
+            "prod"|"production")
+                COMPOSE_FILE="docker-compose.prod.yml"
+                ;;
+            *)
+                COMPOSE_FILE="docker-compose.yml"
+                ;;
+        esac
+        
         # Build and start containers
-        docker-compose up --build -d
+        docker-compose -f $COMPOSE_FILE up --build -d
         
         print_status "Waiting for services to be ready..."
-        sleep 10
+        sleep 15
         
         # Check if services are running
-        if docker-compose ps | grep -q "Up"; then
+        if docker-compose -f $COMPOSE_FILE ps | grep -q "Up"; then
             print_success "Application started successfully!"
             echo ""
             echo "🌐 Access the application:"
-            echo "   Frontend: http://localhost:3000"
-            echo "   Backend API: http://localhost:8002"
-            echo "   Health Check: http://localhost:8002/api/health"
+            echo "   Frontend: http://localhost:${FRONTEND_PORT:-3000}"
+            echo "   Backend API: http://localhost:${BACKEND_PORT:-8002}"
+            echo "   Health Check: http://localhost:${BACKEND_PORT:-8002}/api/health"
             echo ""
             echo "📊 To view logs: $0 logs"
             echo "🛑 To stop: $0 down"

@@ -1,0 +1,71 @@
+version: "3.9"
+
+# Development Docker Compose Override
+# Use this for local development with hot reload and debugging
+
+services:
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development  # If using multi-stage Dockerfile
+    environment:
+      - FLASK_ENV=development
+      - FLASK_DEBUG=true
+      - PORT=8002
+    volumes:
+      # Mount source code for hot reload
+      - ./backend:/app
+      - /app/.venv  # Exclude virtual environment
+    command: ["python", "app.py"]
+    ports:
+      - "8002:8002"
+      - "5678:5678"  # Debug port
+
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile.dev  # Development Dockerfile
+    environment:
+      - REACT_APP_API_URL=http://localhost:8002
+      - CHOKIDAR_USEPOLLING=true  # For hot reload in Docker
+    volumes:
+      # Mount source code for hot reload
+      - ./frontend/src:/app/src
+      - ./frontend/public:/app/public
+      - /app/node_modules  # Exclude node_modules
+    command: ["npm", "start"]
+    ports:
+      - "3000:3000"
+
+  # Optional: Development database
+  postgres:
+    image: postgres:15-alpine
+    container_name: syntegrity-db-dev
+    environment:
+      - POSTGRES_DB=syntegrity_dev
+      - POSTGRES_USER=dev_user
+      - POSTGRES_PASSWORD=dev_password
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    networks:
+      - syntegrity-net
+    profiles:
+      - with-db
+
+  # Optional: Redis for caching
+  redis:
+    image: redis:7-alpine
+    container_name: syntegrity-redis-dev
+    ports:
+      - "6379:6379"
+    networks:
+      - syntegrity-net
+    profiles:
+      - with-redis
+
+volumes:
+  postgres_dev_data:
+    driver: local
