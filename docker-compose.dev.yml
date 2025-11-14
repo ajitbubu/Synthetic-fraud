@@ -8,7 +8,6 @@ services:
     build: 
       context: ./backend
       dockerfile: Dockerfile
-      target: development  # If using multi-stage Dockerfile
     environment:
       - FLASK_ENV=development
       - FLASK_DEBUG=true
